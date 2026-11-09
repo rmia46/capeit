@@ -1,0 +1,47 @@
+# Maintainer: CapeIt Packaging Team <maintainers@capeit.org>
+pkgname=capeit
+pkgver=1.0.0
+pkgrel=1
+pkgdesc="Modular, laptop-first Linux performance management suite (Rust + Slint)"
+arch=('x86_64')
+url="https://github.com/rmia46/capeit"
+license=('MIT')
+depends=('gcc-libs' 'hicolor-icon-theme')
+optdepends=(
+    'nvidia-utils: NVIDIA GPU locked clocks & power capping'
+    'inxi: Detailed hardware specification reporting'
+    'polkit: Graphical authorization for unprivileged users'
+)
+makedepends=('cargo' 'git')
+source=("$pkgname-$pkgver.tar.gz")
+sha256sums=('SKIP')
+
+build() {
+    cd "$pkgname-$pkgver"
+    cargo build --release --locked --all-targets
+}
+
+check() {
+    cd "$pkgname-$pkgver"
+    cargo test --release --locked
+}
+
+package() {
+    cd "$pkgname-$pkgver"
+    # Binaries
+    install -Dm755 target/release/capeitd "$pkgdir/usr/bin/capeitd"
+    install -Dm755 target/release/capeit "$pkgdir/usr/bin/capeit"
+    install -Dm755 target/release/capeit-gui "$pkgdir/usr/bin/capeit-gui"
+
+    # Systemd & Security
+    install -Dm644 systemd/capeitd.service "$pkgdir/usr/lib/systemd/system/capeitd.service"
+    install -Dm644 systemd/sysusers.conf "$pkgdir/usr/lib/sysusers.d/capeit.conf"
+    install -Dm644 systemd/org.capeit.hardware.policy "$pkgdir/usr/share/polkit-1/actions/org.capeit.hardware.policy"
+
+    # Default Profiles
+    install -Dm644 config/profiles.toml "$pkgdir/etc/capeit/profiles.toml"
+
+    # Desktop & Icon
+    install -Dm644 assets/capeit.desktop "$pkgdir/usr/share/applications/capeit.desktop"
+    install -Dm644 assets/logo.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/capeit.svg"
+}

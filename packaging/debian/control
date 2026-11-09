@@ -1,0 +1,16 @@
+Source: capeit
+Section: utils
+Priority: optional
+Maintainer: CapeIt Packaging Team <maintainers@capeit.org>
+Build-Depends: debhelper-compat (= 13), cargo, rustc (>= 1.75.0)
+Standards-Version: 4.6.2
+Homepage: https://github.com/rmia46/capeit
+
+Package: capeit
+Architecture: any
+Depends: ${shlibs:Depends}, ${misc:Depends}, systemd, polkitd | policykit-1
+Recommends: inxi
+Description: Modular, laptop-first Linux performance management suite
+ CapeIt provides privileged daemon execution and desktop Slint GUI controls
+ for Linux CPU frequency, RAPL power limits, GPU clocks, thermal profiles,
+ and battery conservation thresholds.

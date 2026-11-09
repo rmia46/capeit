@@ -18,7 +18,7 @@ export component HubCard inherits Rectangle {
     VerticalBox {
         padding: 16px;
         spacing: 12px;
-        Text { text: title; color: Theme.text_muted; font_size: 14px; font_weight: 700; }
+        Text { text: title; color: Theme.text_muted; font_size: 13px; font_weight: 700; }
         @children
     }
 }
@@ -117,7 +117,6 @@ export component TabBtn inherits Rectangle {
             vertical_alignment: center;
             animate color { duration: 150ms; }
         }
-        // Active Indicator (Underline)
         Rectangle {
             height: 3px;
             width: active ? 100% : 0%;
@@ -133,26 +132,31 @@ export component TabBtn inherits Rectangle {
 export component IconButton inherits Rectangle {
     in property <color> icon_color: Theme.text_main;
     in property <bool> primary: false;
+    in property <bool> enabled: true;
     callback clicked;
     
     height: 32px;
     width: self.height;
     border_radius: 6px;
-    background: primary ? Theme.accent_gradient : Theme.bg_sidebar;
+    background: !enabled ? Theme.bg_sidebar : (primary ? Theme.accent_gradient : Theme.bg_sidebar);
     border_width: 1px;
     border_color: primary ? transparent : #30363D;
+    opacity: enabled ? 1.0 : 0.4;
     
     animate background { duration: 150ms; }
     animate border-color { duration: 150ms; }
     
-    touch := TouchArea { clicked => { root.clicked() } }
+    touch := TouchArea {
+        enabled: root.enabled;
+        clicked => { root.clicked() }
+    }
     
     states [
-        hover when touch.has-hover : {
+        hover when touch.has-hover && enabled : {
             background: primary ? Theme.accent_gradient.darker(0.2) : Theme.bg_card;
             border-color: primary ? transparent : Theme.accent_cyan;
         }
-        pressed when touch.pressed : {
+        pressed when touch.pressed && enabled : {
             background: primary ? Theme.accent_gradient.darker(0.4) : Theme.bg_deep;
         }
     ]
@@ -170,9 +174,11 @@ export component ThemedSlider inherits Rectangle {
     in-out property <float> value;
     in property <float> minimum: 0;
     in property <float> maximum: 100;
+    in property <bool> enabled: true;
     
     height: 24px;
     background: transparent;
+    opacity: enabled ? 1.0 : 0.4;
 
     HorizontalBox {
         padding: 0; spacing: 0;
@@ -205,15 +211,50 @@ export component ThemedSlider inherits Rectangle {
                 border_color: Theme.accent_cyan;
                 
                 touch := TouchArea {
-                    width: 30px; height: 30px; // Larger touch area
+                    enabled: root.enabled;
+                    width: 30px; height: 30px;
                     moved => {
-                        if (self.pressed) {
+                        if (self.pressed && root.enabled) {
                             let new_val = root.minimum + (touch.mouse-x + handle.x + handle.width/2) * (root.maximum - root.minimum) / parent.width;
                             root.value = Math.max(root.minimum, Math.min(root.maximum, new_val));
                         }
                     }
                 }
             }
+        }
+    }
+}
+
+export component ThemedToggle inherits Rectangle {
+    in-out property <bool> checked: false;
+    in property <bool> enabled: true;
+    callback toggled(bool);
+
+    width: 48px;
+    height: 26px;
+    border_radius: 13px;
+    background: !enabled ? #21262D : (checked ? Theme.accent_cyan : #161B22);
+    border_width: 1px;
+    border_color: checked ? Theme.accent_cyan : #30363D;
+    opacity: enabled ? 1.0 : 0.4;
+
+    animate background { duration: 150ms; }
+
+    Rectangle {
+        x: checked ? (parent.width - self.width - 3px) : 3px;
+        y: 2px;
+        width: 20px;
+        height: 20px;
+        border_radius: 10px;
+        background: checked ? Theme.bg_deep : Theme.text_muted;
+        animate x { duration: 150ms; easing: ease-out; }
+    }
+
+    TouchArea {
+        enabled: root.enabled;
+        clicked => {
+            root.checked = !root.checked;
+            root.toggled(root.checked);
         }
     }
 }
@@ -227,15 +268,18 @@ export component Toast inherits Rectangle {
     in property <string> text;
     in property <bool> is_error;
     
-    background: is_error ? Theme.error : Theme.bg_sidebar;
+    background: is_error ? Theme.error : #161B22;
+    border_width: 1px;
+    border_color: is_error ? Theme.error : Theme.accent_cyan;
     border_radius: 8px;
     height: 50px;
-    width: 300px;
+    width: 360px;
     
     Text {
         text: text;
         color: Theme.text_main;
         font_weight: 700;
+        font_size: 13px;
         horizontal-alignment: center;
         vertical-alignment: center;
     }

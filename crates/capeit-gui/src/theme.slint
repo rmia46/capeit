@@ -23,13 +23,7 @@ export struct PowerProfileUI {
     gpu_mhz: int,
     p_short: int,
     p_long: int,
-    is_system: bool,
-}
-
-export struct ThermalProfileUI {
-    name: string,
-    description: string,
-    tj_offset: int,
-    gpu_limit: int,
+    epp: string,
+    platform_profile: string,
     is_system: bool,
 }

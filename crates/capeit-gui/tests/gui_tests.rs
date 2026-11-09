@@ -1,0 +1,259 @@
+use futures::{SinkExt, StreamExt};
+use tempfile::tempdir;
+use tokio::net::UnixListener;
+use tokio_util::codec::Framed;
+
+use capeit_core::profile::{
+    CpuProfileConfig, GpuProfileConfig, PowerProfile, ProfileSet, ThermalProfileConfig,
+};
+use capeit_core::provider::{AccessMode, Capability, CapabilityKind};
+use capeit_core::telemetry::TelemetrySnapshot;
+use capeit_proto::codec::CapeitCodec;
+use capeit_proto::messages::{
+    ClientMessage, Command, CommandOutput, DaemonMessage,
+};
+
+use capeit_gui::bridge::{
+    connect_daemon, fetch_capabilities, fetch_profiles, subscribe_telemetry,
+};
+use capeit_gui::conversion::{
+    build_power_profile, calculate_average_frequency, extract_fan_rpms, format_uptime,
+};
+use capeit_gui::sys_info::parse_inxi_output;
+
+#[test]
+fn test_uptime_formatting() {
+    assert_eq!(format_uptime(45), "0m");
+    assert_eq!(format_uptime(125), "2m");
+    assert_eq!(format_uptime(3660), "1h 1m");
+    assert_eq!(format_uptime(90000), "1d 1h 0m");
+}
+
+#[test]
+fn test_average_frequency_calculation() {
+    assert_eq!(calculate_average_frequency(&[]), 0);
+    assert_eq!(calculate_average_frequency(&[2400]), 2400);
+    assert_eq!(calculate_average_frequency(&[2000, 3000, 4000]), 3000);
+    assert_eq!(calculate_average_frequency(&[1200, 1800, 2400, 3600]), 2250);
+}
+
+#[test]
+fn test_fan_rpms_extraction() {
+    let empty_fans = vec![];
+    assert_eq!(extract_fan_rpms(&empty_fans), (0, 0));
+
+    let named_fans = vec![
+        ("Fan 1 - CPU Fan".to_string(), 2800),
+        ("Fan 2 - GPU Fan".to_string(), 3200),
+    ];
+    assert_eq!(extract_fan_rpms(&named_fans), (2800, 3200));
+
+    let generic_fans = vec![
+        ("tachometer_0".to_string(), 1500),
+        ("tachometer_1".to_string(), 1800),
+    ];
+    assert_eq!(extract_fan_rpms(&generic_fans), (1500, 1800));
+}
+
+#[test]
+fn test_build_power_profile_conversion() {
+    let profile = build_power_profile(
+        "custom_gaming",
+        "Custom high performance profile",
+        3500,
+        2100,
+        55,
+        45,
+        "performance",
+        "performance",
+    );
+
+    assert_eq!(profile.name, "custom_gaming");
+    assert_eq!(profile.description, "Custom high performance profile");
+    assert!(!profile.is_system_default);
+    assert_eq!(profile.cpu.max_frequency_mhz, Some(3500));
+    assert_eq!(profile.cpu.epp.as_deref(), Some("performance"));
+    assert_eq!(profile.cpu.pl1_watts, Some(55));
+    assert_eq!(profile.cpu.pl2_watts, Some(45));
+    assert_eq!(profile.gpu.locked_clock_mhz, Some(2100));
+    assert_eq!(profile.thermal.platform_profile.as_deref(), Some("performance"));
+}
+
+#[test]
+fn test_build_power_profile_zero_unconstrained() {
+    let profile = build_power_profile(
+        "unconstrained",
+        "No limits",
+        0,
+        0,
+        0,
+        0,
+        "",
+        "",
+    );
+
+    assert_eq!(profile.name, "unconstrained");
+    assert_eq!(profile.cpu.max_frequency_mhz, None);
+    assert_eq!(profile.cpu.pl1_watts, None);
+    assert_eq!(profile.cpu.pl2_watts, None);
+    assert_eq!(profile.cpu.epp, None);
+    assert_eq!(profile.gpu.locked_clock_mhz, None);
+    assert_eq!(profile.thermal.platform_profile, None);
+}
+
+#[test]
+fn test_inxi_parsing() {
+    let mock_inxi = r#"
+System:
+  Kernel: 6.8.0-45-generic arch: x86_64 bits: 64
+  Desktop: GNOME v: 46.0 Distro: Ubuntu 24.04 LTS
+Machine:
+  Type: Laptop System: Acer product: Predator PHN16-72 v: V1.05
+CPU:
+  Info: 14-Core (6-mt/8-st) model: 14th Gen Intel Core i5-14500HX bits: 64
+Graphics:
+  Device-1: Intel Raptor Lake-S UHD Graphics driver: i915
+  Device-2: NVIDIA AD107M [GeForce RTX 4050 Max-Q / Mobile] vendor: Acer model: RTX 4050 driver: nvidia
+Info:
+  Memory: total: 32 GiB note: est. available: 31.06 GiB
+"#;
+
+    let parsed = parse_inxi_output(mock_inxi, "");
+    assert_eq!(parsed.kernel, "6.8.0-45-generic");
+    assert_eq!(parsed.desktop, "GNOME v: 46.0");
+    assert_eq!(parsed.distro, "Ubuntu 24.04 LTS");
+    assert_eq!(parsed.model, "Predator PHN16-72");
+    assert_eq!(parsed.cpu, "14th Gen Intel Core i5-14500HX");
+    assert!(parsed.gpu.contains("RTX 4050"));
+    assert_eq!(parsed.ram, "32 GiB");
+}
+
+#[tokio::test]
+async fn test_ipc_client_bridge_mock_server() {
+    let dir = tempdir().expect("tempdir");
+    let socket_path = dir.path().join("mock_gui.sock");
+
+    let listener = UnixListener::bind(&socket_path).expect("bind mock socket");
+
+    // Spawn mock daemon server
+    tokio::spawn(async move {
+        if let Ok((stream, _)) = listener.accept().await {
+            let mut server = Framed::new(stream, CapeitCodec::new());
+
+            while let Some(Ok(ClientMessage::Request(req))) = server.next().await {
+                match req.command {
+                    Command::GetCapabilities => {
+                        let caps = vec![
+                            Capability::new(CapabilityKind::CpuMaxFrequency, AccessMode::ReadWrite, "CPU Max"),
+                            Capability::new(CapabilityKind::BatteryChargeThreshold, AccessMode::ReadWrite, "Charge Stop"),
+                            Capability::new(CapabilityKind::PlatformProfile, AccessMode::ReadWrite, "ACPI Platform Profile"),
+                        ];
+                        let _ = server.send(DaemonMessage::Response {
+                            request_id: req.request_id,
+                            result: Ok(CommandOutput::Capabilities(caps)),
+                        }).await;
+                    }
+                    Command::GetProfiles => {
+                        let mut set = ProfileSet::default();
+                        set.profiles.insert(
+                            "gaming".to_string(),
+                            PowerProfile {
+                                name: "gaming".to_string(),
+                                description: "Gaming mode".to_string(),
+                                is_system_default: true,
+                                cpu: CpuProfileConfig {
+                                    max_frequency_mhz: Some(3400),
+                                    governor: Some("performance".to_string()),
+                                    epp: Some("performance".to_string()),
+                                    turbo_enabled: Some(true),
+                                    pl1_watts: Some(45),
+                                    pl2_watts: Some(40),
+                                    e_cores_enabled: Some(true),
+                                },
+                                gpu: GpuProfileConfig {
+                                    locked_clock_mhz: Some(1905),
+                                    power_limit_watts: None,
+                                },
+                                thermal: ThermalProfileConfig {
+                                    platform_profile: Some("performance".to_string()),
+                                },
+                            },
+                        );
+                        let _ = server.send(DaemonMessage::Response {
+                            request_id: req.request_id,
+                            result: Ok(CommandOutput::Profiles(set)),
+                        }).await;
+                    }
+                    Command::SubscribeTelemetry { .. } => {
+                        let _ = server.send(DaemonMessage::Response {
+                            request_id: req.request_id,
+                            result: Ok(CommandOutput::Empty),
+                        }).await;
+
+                        // Broadcast a test telemetry frame
+                        let snapshot = TelemetrySnapshot {
+                            cpu_name: "Test Intel CPU".to_string(),
+                            cpu_usage_pct: 18.5,
+                            cpu_package_temp_c: 54.0,
+                            cpu_package_power_w: 28.3,
+                            cpu_frequencies_mhz: vec![2400, 2400, 3200, 3200],
+                            cpu_epp: "balance_performance".to_string(),
+                            gpu_name: "NVIDIA RTX 4050".to_string(),
+                            gpu_is_suspended: true,
+                            ram_used_gb: 8.5,
+                            ram_total_gb: 32.0,
+                            ac_connected: true,
+                            active_profile: "balanced".to_string(),
+                            platform_profile: "balanced".to_string(),
+                            battery_capacity_pct: 80,
+                            battery_health_pct: 98.5,
+                            battery_power_w: 0.0,
+                            fan_speeds_rpm: vec![("CPU Fan".to_string(), 2100), ("GPU Fan".to_string(), 0)],
+                            ..Default::default()
+                        };
+                        let _ = server.send(DaemonMessage::TelemetryBroadcast(snapshot)).await;
+                    }
+                    _ => {}
+                }
+            }
+        }
+    });
+
+    // Test client bridge
+    let mut client = connect_daemon(&socket_path)
+        .await
+        .expect("connect to mock socket");
+
+    // 1. Fetch Capabilities
+    let caps = fetch_capabilities(&mut client, 1)
+        .await
+        .expect("fetch capabilities");
+    assert_eq!(caps.len(), 3);
+    assert!(caps.iter().any(|c| c.kind == CapabilityKind::BatteryChargeThreshold));
+    assert!(caps.iter().any(|c| c.kind == CapabilityKind::PlatformProfile));
+
+    // 2. Fetch Profiles
+    let profiles = fetch_profiles(&mut client, 2)
+        .await
+        .expect("fetch profiles");
+    assert!(profiles.profiles.contains_key("gaming"));
+
+    // 3. Subscribe Telemetry
+    subscribe_telemetry(&mut client, 3, 1000)
+        .await
+        .expect("subscribe telemetry");
+
+    // 4. Receive streaming broadcast
+    match client.next().await {
+        Some(Ok(DaemonMessage::TelemetryBroadcast(snapshot))) => {
+            assert_eq!(snapshot.cpu_name, "Test Intel CPU");
+            assert!(snapshot.gpu_is_suspended);
+            assert_eq!(snapshot.fan_speeds_rpm.len(), 2);
+            let (cpu_fan, gpu_fan) = extract_fan_rpms(&snapshot.fan_speeds_rpm);
+            assert_eq!(cpu_fan, 2100);
+            assert_eq!(gpu_fan, 0);
+            assert_eq!(calculate_average_frequency(&snapshot.cpu_frequencies_mhz), 2800);
+        }
+        other => panic!("Expected TelemetryBroadcast frame, got {other:?}"),
+    }
+}

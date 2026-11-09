@@ -1,0 +1,94 @@
+default_ac_profile = "balanced"
+default_battery_profile = "powersave"
+auto_switch_on_power_state = true
+
+[profiles.powersave]
+name = "powersave"
+description = "Maximum battery preservation and low acoustic footprint"
+is_system_default = true
+
+[profiles.powersave.cpu]
+max_frequency_mhz = 1300
+governor = "powersave"
+epp = "power"
+turbo_enabled = false
+pl1_watts = 25
+pl2_watts = 25
+e_cores_enabled = true
+
+[profiles.powersave.gpu]
+locked_clock_mhz = 210
+
+[profiles.powersave.thermal]
+platform_profile = "low-power"
+
+[profiles.balanced]
+name = "balanced"
+description = "Standard daily computing balance between responsiveness and efficiency"
+is_system_default = true
+
+[profiles.balanced.cpu]
+max_frequency_mhz = 2400
+governor = "powersave"
+epp = "balance_performance"
+turbo_enabled = true
+pl1_watts = 35
+pl2_watts = 30
+e_cores_enabled = true
+
+[profiles.balanced.thermal]
+platform_profile = "balanced"
+
+[profiles.silent]
+name = "silent"
+description = "Acoustic optimization for library and quiet environments"
+is_system_default = true
+
+[profiles.silent.cpu]
+max_frequency_mhz = 2000
+governor = "powersave"
+epp = "balance_power"
+turbo_enabled = false
+pl1_watts = 30
+pl2_watts = 25
+e_cores_enabled = true
+
+[profiles.silent.gpu]
+locked_clock_mhz = 1200
+
+[profiles.silent.thermal]
+platform_profile = "quiet"
+
+[profiles.gaming]
+name = "gaming"
+description = "High sustained frame rates with locked GPU clock to eliminate stutter"
+is_system_default = true
+
+[profiles.gaming.cpu]
+max_frequency_mhz = 3200
+governor = "performance"
+epp = "performance"
+turbo_enabled = true
+pl1_watts = 45
+pl2_watts = 40
+e_cores_enabled = true
+
+[profiles.gaming.gpu]
+locked_clock_mhz = 1905
+
+[profiles.gaming.thermal]
+platform_profile = "balanced-performance"
+
+[profiles.performance]
+name = "performance"
+description = "Unconstrained hardware headroom with maximum cooling capability"
+is_system_default = true
+
+[profiles.performance.cpu]
+governor = "performance"
+epp = "performance"
+turbo_enabled = true
+e_cores_enabled = true
+
+[profiles.performance.thermal]
+platform_profile = "performance"

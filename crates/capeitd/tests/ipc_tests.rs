@@ -190,7 +190,10 @@ async fn test_subscribe_telemetry_streaming() {
         .await
         .expect("Failed to send UnsubscribeTelemetry");
 
-    let unsub_ack = client.next().await.expect("No response").expect("Framing error");
+    let mut unsub_ack = client.next().await.expect("No response").expect("Framing error");
+    while matches!(unsub_ack, DaemonMessage::TelemetryBroadcast(_)) {
+        unsub_ack = client.next().await.expect("No response").expect("Framing error");
+    }
     assert_eq!(
         unsub_ack,
         DaemonMessage::Response {
