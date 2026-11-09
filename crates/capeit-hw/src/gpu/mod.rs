@@ -134,4 +134,8 @@ impl GpuProvider for CompositeGpuProvider {
     async fn set_power_limit_watts(&self, watts: u32) -> HardwareResult<()> {
         self.primary.set_power_limit_watts(watts).await
     }
+
+    async fn get_power_limit_watts(&self) -> HardwareResult<Option<u32>> {
+        self.primary.get_power_limit_watts().await
+    }
 }

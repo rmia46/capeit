@@ -399,6 +399,73 @@ impl CpuProvider for LinuxCpuProvider {
         }
         Ok(())
     }
+
+    async fn get_max_frequency(&self) -> HardwareResult<Option<u32>> {
+        if let Some(p) = self.policies.first() {
+            let path = p.join("scaling_max_freq");
+            if let Ok(content) = fs::read_to_string(path) {
+                if let Ok(khz) = content.trim().parse::<u32>() {
+                    return Ok(Some(khz / 1000));
+                }
+            }
+        }
+        Ok(None)
+    }
+
+    async fn get_governor(&self) -> HardwareResult<Option<String>> {
+        if let Some(p) = self.policies.first() {
+            let path = p.join("scaling_governor");
+            if let Ok(content) = fs::read_to_string(path) {
+                return Ok(Some(content.trim().to_string()));
+            }
+        }
+        Ok(None)
+    }
+
+    async fn get_turbo_enabled(&self) -> HardwareResult<Option<bool>> {
+        let intel_pstate = self.sysfs_root.join("sys/devices/system/cpu/intel_pstate/no_turbo");
+        if intel_pstate.exists() {
+            if let Ok(c) = fs::read_to_string(intel_pstate) {
+                return Ok(Some(c.trim() == "0"));
+            }
+        }
+        let amd_boost = self.sysfs_root.join("sys/devices/system/cpu/amd_pstate/cpb_boost");
+        if amd_boost.exists() {
+            if let Ok(c) = fs::read_to_string(amd_boost) {
+                return Ok(Some(c.trim() == "1"));
+            }
+        }
+        let legacy_boost = self.sysfs_root.join("sys/devices/system/cpu/cpufreq/boost");
+        if legacy_boost.exists() {
+            if let Ok(c) = fs::read_to_string(legacy_boost) {
+                return Ok(Some(c.trim() == "1"));
+            }
+        }
+        Ok(None)
+    }
+
+    async fn get_power_limits_watts(&self) -> HardwareResult<Option<(u32, u32)>> {
+        if let Some(domain) = self.rapl_paths.first() {
+            let c0 = domain.join("constraint_0_power_limit_uw");
+            let c1 = domain.join("constraint_1_power_limit_uw");
+            let pl1 = fs::read_to_string(c0).ok().and_then(|s| s.trim().parse::<u64>().ok()).map(|uw| (uw / 1_000_000) as u32);
+            let pl2 = fs::read_to_string(c1).ok().and_then(|s| s.trim().parse::<u64>().ok()).map(|uw| (uw / 1_000_000) as u32);
+            if let (Some(p1), Some(p2)) = (pl1, pl2) {
+                return Ok(Some((p1, p2)));
+            }
+        }
+        Ok(None)
+    }
+
+    async fn get_e_cores_online(&self) -> HardwareResult<Option<bool>> {
+        if let Some(&first_core) = self.e_cores.first() {
+            let path = self.sysfs_root.join(format!("sys/devices/system/cpu/cpu{first_core}/online"));
+            if let Ok(c) = fs::read_to_string(path) {
+                return Ok(Some(c.trim() == "1"));
+            }
+        }
+        Ok(None)
+    }
 }
 
 /// Parses CPU range expression like "0-3,7,12-19" into explicit CPU indices.

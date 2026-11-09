@@ -312,4 +312,20 @@ impl GpuProvider for NvidiaGpuProvider {
 
         Ok(())
     }
+
+    async fn get_power_limit_watts(&self) -> HardwareResult<Option<u32>> {
+        if self.is_suspended() {
+            return Ok(None);
+        }
+        let nvml = match &self.nvml {
+            Some(n) => n,
+            None => return Ok(None),
+        };
+        if let Ok(device) = self.get_device(nvml) {
+            if let Ok(limit_mw) = device.power_management_limit() {
+                return Ok(Some(limit_mw / 1000));
+            }
+        }
+        Ok(None)
+    }
 }

@@ -103,6 +103,31 @@ pub trait CpuProvider: HardwareProvider {
 
     /// Set Intel Hybrid Architecture Efficiency cores online or offline.
     async fn set_e_cores_online(&self, enabled: bool) -> HardwareResult<()>;
+
+    /// Query current maximum frequency limit in MHz.
+    async fn get_max_frequency(&self) -> HardwareResult<Option<u32>> {
+        Ok(None)
+    }
+
+    /// Query current cpufreq scaling governor.
+    async fn get_governor(&self) -> HardwareResult<Option<String>> {
+        Ok(None)
+    }
+
+    /// Query current CPU Turbo Boost state.
+    async fn get_turbo_enabled(&self) -> HardwareResult<Option<bool>> {
+        Ok(None)
+    }
+
+    /// Query current RAPL package power limits in Watts (PL1, PL2).
+    async fn get_power_limits_watts(&self) -> HardwareResult<Option<(u32, u32)>> {
+        Ok(None)
+    }
+
+    /// Query whether Intel Hybrid Architecture Efficiency cores are online.
+    async fn get_e_cores_online(&self) -> HardwareResult<Option<bool>> {
+        Ok(None)
+    }
 }
 
 /// Abstract discrete/integrated GPU telemetry and clock management interface.
@@ -122,6 +147,11 @@ pub trait GpuProvider: HardwareProvider {
 
     /// Set maximum GPU total board power / TGP in Watts.
     async fn set_power_limit_watts(&self, watts: u32) -> HardwareResult<()>;
+
+    /// Query current GPU total board power limit in Watts.
+    async fn get_power_limit_watts(&self) -> HardwareResult<Option<u32>> {
+        Ok(None)
+    }
 }
 
 /// Abstract platform thermal profiles, hwmon temperatures, and fan speeds.

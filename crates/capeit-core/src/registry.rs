@@ -2,7 +2,7 @@ use std::sync::Arc;
 use crate::provider::{BatteryProvider, CpuProvider, GpuProvider, ThermalProvider};
 
 /// Central registry maintaining active hardware subsystem providers.
-#[derive(Default, Clone)]
+#[derive(Default, Clone, Debug)]
 pub struct ProviderRegistry {
     pub cpu: Option<Arc<dyn CpuProvider>>,
     pub gpu: Option<Arc<dyn GpuProvider>>,
