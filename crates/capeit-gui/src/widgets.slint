@@ -2,86 +2,145 @@ import { Button, VerticalBox, HorizontalBox, LineEdit, Slider, StandardListView,
 import { IconDisplay, IconSet } from "@lucide";
 import { Theme } from "theme.slint";
 
-export component Card inherits Rectangle {
-    background: Theme.card_gradient;
+export component CyberCard inherits Rectangle {
+    background: Theme.bg_card;
     border_radius: Theme.radius;
     border_width: 1px;
-    border_color: #30363D;
+    border_color: Theme.border_color;
 }
 
-export component HubCard inherits Rectangle {
+export component CyberHubCard inherits Rectangle {
     in property <string> title;
-    background: Theme.card_gradient;
+    in property <bool> alert: false;
+    background: Theme.bg_card;
     border_radius: Theme.radius;
     border_width: 1px;
-    border_color: #30363D;
+    border_color: alert ? Theme.accent_red : Theme.border_color;
+
     VerticalBox {
         padding: 16px;
         spacing: 12px;
-        Text { text: title; color: Theme.text_muted; font_size: 13px; font_weight: 700; }
+        HorizontalBox {
+            padding: 0;
+            spacing: 8px;
+            alignment: start;
+            // Red accent pip/tag
+            Rectangle {
+                width: 3px;
+                height: 12px;
+                background: Theme.accent_red;
+                border_radius: 0px;
+                y: (parent.height - self.height) / 2;
+            }
+            Text {
+                text: title;
+                color: alert ? Theme.accent_crimson : Theme.text_muted;
+                font_size: 12px;
+                font_weight: 800;
+                letter_spacing: 1px;
+            }
+        }
         @children
     }
 }
 
-export component MiniStat inherits Rectangle {
+export component CyberStatBar inherits Rectangle {
     in property <string> label;
     in property <string> value;
     in property <float> progress;
-    in property <color> bar_color: Theme.accent_cyan;
+    in property <color> bar_color: Theme.accent_red;
+    in property <bool> alert: false;
 
-    height: 60px;
-    
+    height: 56px;
+    background: transparent;
+
     VerticalBox {
-        padding: 0; spacing: 4px;
+        padding: 0;
+        spacing: 6px;
         HorizontalBox {
-            padding: 0; alignment: space_between;
+            padding: 0;
+            alignment: space_between;
             HorizontalBox {
-                spacing: 6px; alignment: start;
+                spacing: 6px;
+                alignment: start;
                 VerticalLayout { alignment: center; @children }
-                Text { text: label; color: Theme.text_muted; font_size: 12px; vertical_alignment: center; }
+                Text {
+                    text: label;
+                    color: Theme.text_muted;
+                    font_size: 11px;
+                    font_weight: 700;
+                    letter_spacing: 0.5px;
+                    vertical_alignment: center;
+                }
             }
-            Text { text: value; color: Theme.text_main; font_size: 12px; font_weight: 700; vertical_alignment: center; }
+            Text {
+                text: value;
+                color: alert ? Theme.accent_crimson : Theme.text_main;
+                font_size: 12px;
+                font_weight: 800;
+                vertical_alignment: center;
+            }
         }
         Rectangle {
-            height: 4px; background: #000000; border_radius: 2px;
+            height: 6px;
+            background: Theme.bg_deep;
+            border_radius: Theme.radius;
+            border_width: 1px;
+            border_color: alert ? Theme.accent_red : #1F242C;
+
             Rectangle {
-                x: 0; width: parent.width * Math.max(0, Math.min(1, progress));
-                background: root.bar_color; border_radius: 2px;
+                x: 0;
+                width: parent.width * Math.max(0, Math.min(1, progress));
+                background: alert ? Theme.accent_red : root.bar_color;
+                border_radius: Theme.radius;
             }
         }
     }
 }
 
-export component NavBtn inherits Rectangle {
+export component CyberNavBtn inherits Rectangle {
     in property <string> text;
     in property <bool> active;
     callback clicked;
 
-    height: 50px;
-    background: active ? Theme.accent_gradient : transparent;
+    height: 48px;
+    background: active ? #1A0406 : transparent;
     border_radius: Theme.radius;
-    
+
     animate background { duration: 150ms; }
-    
+
     touch := TouchArea { clicked => { root.clicked() } }
-    
+
     states [
         hover when touch.has-hover && !active : {
-            background: Theme.bg_card.with-alpha(0.3);
+            background: Theme.bg_surface;
         }
     ]
 
+    // 3px solid crimson vertical indicator on the left edge when active
+    Rectangle {
+        x: 0;
+        y: 0;
+        width: 3px;
+        height: parent.height;
+        background: Theme.accent_red;
+        opacity: active ? 1.0 : 0.0;
+        animate opacity { duration: 150ms; }
+    }
+
     HorizontalBox {
-        padding_left: 20px;
+        padding_left: 18px;
         spacing: 12px;
         alignment: start;
-        
+
         VerticalLayout { alignment: center; @children }
 
         Text {
             text: text;
-            color: active ? Theme.bg_deep : Theme.text_main;
-            font_weight: 700;
+            color: active ? Theme.text_main : Theme.text_muted;
+            font_weight: active ? 800 : 600;
+            font_size: 13px;
+            letter_spacing: 0.5px;
             vertical-alignment: center;
         }
     }
@@ -92,39 +151,36 @@ export component TabBtn inherits Rectangle {
     in property <bool> active;
     callback clicked;
 
-    height: 45px;
-    background: transparent;
-    
+    height: 40px;
+    background: active ? #1A0406 : transparent;
+    border_radius: Theme.radius;
+    border_width: 1px;
+    border_color: active ? Theme.accent_red : Theme.border_color;
+
     animate background { duration: 150ms; }
-    
+    animate border_color { duration: 150ms; }
+
     touch := TouchArea { clicked => { root.clicked() } }
-    
+
     states [
         hover when touch.has-hover && !active : {
-            background: Theme.bg_card.with-alpha(0.3);
+            background: Theme.bg_surface;
+            border_color: Theme.accent_crimson;
         }
     ]
-    
-    VerticalBox {
+
+    HorizontalBox {
         padding: 0;
-        spacing: 0;
-        Text { 
-            text: text; 
-            color: active ? Theme.accent_cyan : Theme.text_muted; 
-            font_weight: active ? 800 : 500;
-            font_size: 13px;
+        alignment: center;
+        Text {
+            text: text;
+            color: active ? Theme.accent_red : Theme.text_muted;
+            font_weight: active ? 800 : 600;
+            font_size: 12px;
+            letter_spacing: 0.5px;
             horizontal_alignment: center;
             vertical_alignment: center;
             animate color { duration: 150ms; }
-        }
-        Rectangle {
-            height: 3px;
-            width: active ? 100% : 0%;
-            background: Theme.accent_cyan;
-            border_radius: 1.5px;
-            animate width { duration: 200ms; easing: ease-in-out; }
-            opacity: active ? 1.0 : 0.0;
-            animate opacity { duration: 150ms; }
         }
     }
 }
@@ -134,33 +190,33 @@ export component IconButton inherits Rectangle {
     in property <bool> primary: false;
     in property <bool> enabled: true;
     callback clicked;
-    
+
     height: 32px;
     width: self.height;
-    border_radius: 6px;
-    background: !enabled ? Theme.bg_sidebar : (primary ? Theme.accent_gradient : Theme.bg_sidebar);
+    border_radius: Theme.radius;
+    background: !enabled ? Theme.bg_sidebar : (primary ? Theme.accent_red : Theme.bg_surface);
     border_width: 1px;
-    border_color: primary ? transparent : #30363D;
+    border_color: primary ? Theme.accent_red : Theme.border_color;
     opacity: enabled ? 1.0 : 0.4;
-    
+
     animate background { duration: 150ms; }
     animate border-color { duration: 150ms; }
-    
+
     touch := TouchArea {
         enabled: root.enabled;
         clicked => { root.clicked() }
     }
-    
+
     states [
         hover when touch.has-hover && enabled : {
-            background: primary ? Theme.accent_gradient.darker(0.2) : Theme.bg_card;
-            border-color: primary ? transparent : Theme.accent_cyan;
+            background: primary ? Theme.accent_crimson : Theme.bg_card;
+            border-color: Theme.accent_red;
         }
         pressed when touch.pressed && enabled : {
-            background: primary ? Theme.accent_gradient.darker(0.4) : Theme.bg_deep;
+            background: primary ? #B3131A : Theme.bg_deep;
         }
     ]
-    
+
     VerticalLayout {
         alignment: center;
         HorizontalLayout {
@@ -170,46 +226,47 @@ export component IconButton inherits Rectangle {
     }
 }
 
-export component ThemedSlider inherits Rectangle {
+export component CyberSlider inherits Rectangle {
     in-out property <float> value;
     in property <float> minimum: 0;
     in property <float> maximum: 100;
     in property <bool> enabled: true;
-    
-    height: 24px;
+
+    height: 28px;
     background: transparent;
     opacity: enabled ? 1.0 : 0.4;
 
     HorizontalBox {
         padding: 0; spacing: 0;
         alignment: center;
-        
+
         Rectangle {
             height: 6px;
             width: 100%;
-            background: Theme.bg_card;
-            border_radius: 3px;
+            background: Theme.bg_deep;
+            border_radius: Theme.radius;
             border_width: 1px;
-            border_color: #30363D;
-            
-            // Fill
+            border_color: Theme.border_color;
+
+            // Active Track Fill
             Rectangle {
                 x: 0;
                 width: parent.width * (root.value - root.minimum) / (root.maximum - root.minimum);
-                background: Theme.accent_gradient;
-                border_radius: 3px;
+                background: Theme.accent_red;
+                border_radius: Theme.radius;
             }
-            
-            // Handle
+
+            // Flat Sharp Rectangular Thumb Handle
             handle := Rectangle {
-                x: parent.width * (root.value - root.minimum) / (root.maximum - root.minimum) - self.width/2;
-                y: (parent.height - self.height)/2;
-                width: 16px; height: 16px;
-                background: Theme.text_main;
-                border_radius: 8px;
-                border_width: 2px;
-                border_color: Theme.accent_cyan;
-                
+                x: parent.width * (root.value - root.minimum) / (root.maximum - root.minimum) - self.width / 2;
+                y: (parent.height - self.height) / 2;
+                width: 12px;
+                height: 20px;
+                background: touch.pressed ? Theme.accent_crimson : (touch.has-hover ? #FFFFFF : #E0E0E0);
+                border_radius: Theme.radius;
+                border_width: 1px;
+                border_color: Theme.accent_red;
+
                 touch := TouchArea {
                     enabled: root.enabled;
                     width: 30px; height: 30px;
@@ -230,23 +287,24 @@ export component ThemedToggle inherits Rectangle {
     in property <bool> enabled: true;
     callback toggled(bool);
 
-    width: 48px;
-    height: 26px;
-    border_radius: 13px;
-    background: !enabled ? #21262D : (checked ? Theme.accent_cyan : #161B22);
+    width: 44px;
+    height: 22px;
+    border_radius: Theme.radius;
+    background: !enabled ? #21262D : (checked ? Theme.accent_glow : Theme.bg_surface);
     border_width: 1px;
-    border_color: checked ? Theme.accent_cyan : #30363D;
+    border_color: checked ? Theme.accent_red : Theme.border_color;
     opacity: enabled ? 1.0 : 0.4;
 
     animate background { duration: 150ms; }
+    animate border_color { duration: 150ms; }
 
     Rectangle {
-        x: checked ? (parent.width - self.width - 3px) : 3px;
+        x: checked ? (parent.width - self.width - 2px) : 2px;
         y: 2px;
-        width: 20px;
-        height: 20px;
-        border_radius: 10px;
-        background: checked ? Theme.bg_deep : Theme.text_muted;
+        width: 18px;
+        height: 16px;
+        border_radius: Theme.radius;
+        background: checked ? Theme.accent_red : Theme.text_muted;
         animate x { duration: 150ms; easing: ease-out; }
     }
 
@@ -267,20 +325,43 @@ export component Modal inherits Rectangle {
 export component Toast inherits Rectangle {
     in property <string> text;
     in property <bool> is_error;
-    
-    background: is_error ? Theme.error : #161B22;
+
+    background: Theme.bg_card;
     border_width: 1px;
-    border_color: is_error ? Theme.error : Theme.accent_cyan;
-    border_radius: 8px;
-    height: 50px;
+    border_color: is_error ? Theme.error : Theme.accent_red;
+    border_radius: Theme.radius;
+    height: 46px;
     width: 360px;
-    
-    Text {
-        text: text;
-        color: Theme.text_main;
-        font_weight: 700;
-        font_size: 13px;
-        horizontal-alignment: center;
-        vertical-alignment: center;
+
+    HorizontalBox {
+        padding_left: 16px;
+        padding_right: 16px;
+        spacing: 10px;
+        alignment: center;
+
+        // Accent indicator block
+        Rectangle {
+            width: 4px;
+            height: 18px;
+            background: is_error ? Theme.error : Theme.accent_red;
+            border_radius: 0px;
+        }
+
+        Text {
+            text: text;
+            color: Theme.text_main;
+            font_weight: 800;
+            font_size: 12px;
+            letter_spacing: 0.5px;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
     }
 }
+
+// Aliases for compatibility
+export component Card inherits CyberCard {}
+export component HubCard inherits CyberHubCard {}
+export component MiniStat inherits CyberStatBar {}
+export component NavBtn inherits CyberNavBtn {}
+export component ThemedSlider inherits CyberSlider {}

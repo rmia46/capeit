@@ -213,14 +213,14 @@ export component AppWindow inherits Window {
                             VerticalLayout { alignment: center; IconDisplay { icon: IconSet.Zap; stroke: Theme.accent_cyan; size: 16px; } }
                             Text { text: "PROFILE:"; color: Theme.text_muted; font_size: 11px; font_weight: 700; vertical_alignment: center; }
                             Rectangle {
-                                background: Theme.accent_cyan.with-alpha(0.15);
-                                border_radius: 4px;
+                                background: Theme.accent_red.with-alpha(0.15);
+                                border_radius: Theme.radius;
                                 border_width: 1px;
-                                border_color: Theme.accent_cyan;
+                                border_color: Theme.accent_red;
                                 height: 26px;
                                 HorizontalBox {
                                     padding-left: 8px; padding-right: 8px;
-                                    Text { text: active_profile; color: Theme.accent_cyan; font_weight: 800; font_size: 12px; vertical_alignment: center; }
+                                    Text { text: active_profile; color: Theme.accent_red; font_weight: 800; font_size: 12px; vertical_alignment: center; }
                                 }
                             }
                             if supports_platform_profile : Text {
@@ -254,7 +254,7 @@ export component AppWindow inherits Window {
                             // Throttle Status Badge
                             Rectangle {
                                 height: 28px;
-                                border_radius: 6px;
+                                border_radius: Theme.radius;
                                 border_width: 1px;
                                 border_color: is_throttled ? Theme.error : Theme.success;
                                 background: is_throttled ? Theme.error.with-alpha(0.2) : Theme.success.with-alpha(0.15);
@@ -332,7 +332,7 @@ export component AppWindow inherits Window {
                                     Text { text: gpu_name; color: Theme.text_main; font_size: 13px; font_weight: 700; overflow: elide; horizontal_stretch: 1; }
                                     if gpu_is_suspended : Rectangle {
                                         background: Theme.warning.with-alpha(0.2);
-                                        border_radius: 4px;
+                                        border_radius: Theme.radius;
                                         border_width: 1px;
                                         border_color: Theme.warning;
                                         height: 22px;
@@ -488,7 +488,7 @@ export component AppWindow inherits Window {
                                             }
                                             if p.is_system : Rectangle {
                                                 background: #30363D;
-                                                border_radius: 4px;
+                                                border_radius: Theme.radius;
                                                 height: 18px;
                                                 HorizontalBox {
                                                     padding-left: 6px; padding-right: 6px;
@@ -900,7 +900,7 @@ export component AppWindow inherits Window {
                                 Text { text: "OPEN SOURCE REPOSITORY"; color: Theme.text_muted; font_size: 10px; font_weight: 700; }
                                 Rectangle {
                                     background: link_touch.has-hover ? Theme.bg_card.brighter(0.2) : Theme.bg_card;
-                                    border_radius: 6px; border_width: 1px; border_color: #30363D;
+                                    border_radius: Theme.radius; border_width: 1px; border_color: #30363D;
                                     height: 38px; width: 340px;
                                     animate background { duration: 150ms; }
                                     HorizontalBox {
