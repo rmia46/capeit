@@ -1,12 +1,10 @@
-use std::path::{Path, PathBuf};
 use futures::{SinkExt, StreamExt};
+use std::path::{Path, PathBuf};
 use tokio::net::UnixStream;
 use tokio_util::codec::Framed;
 
 use capeit_proto::codec::CapeitClientCodec;
-use capeit_proto::messages::{
-    ClientMessage, Command, CommandOutput, DaemonMessage,
-};
+use capeit_proto::messages::{ClientMessage, Command, CommandOutput, DaemonMessage};
 
 use crate::error::CliError;
 

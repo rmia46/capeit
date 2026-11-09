@@ -67,16 +67,28 @@ pub fn build_power_profile(
         description: description.to_string(),
         is_system_default: false,
         cpu: CpuProfileConfig {
-            max_frequency_mhz: if cpu_mhz > 0 { Some(cpu_mhz as u32) } else { None },
+            max_frequency_mhz: if cpu_mhz > 0 {
+                Some(cpu_mhz as u32)
+            } else {
+                None
+            },
             governor: Some("powersave".to_string()),
-            epp: if !epp.trim().is_empty() { Some(epp.trim().to_string()) } else { None },
+            epp: if !epp.trim().is_empty() {
+                Some(epp.trim().to_string())
+            } else {
+                None
+            },
             turbo_enabled: Some(true),
             pl1_watts: if pl1_w > 0 { Some(pl1_w as u32) } else { None },
             pl2_watts: if pl2_w > 0 { Some(pl2_w as u32) } else { None },
             e_cores_enabled: Some(true),
         },
         gpu: GpuProfileConfig {
-            locked_clock_mhz: if gpu_mhz > 0 { Some(gpu_mhz as u32) } else { None },
+            locked_clock_mhz: if gpu_mhz > 0 {
+                Some(gpu_mhz as u32)
+            } else {
+                None
+            },
             power_limit_watts: None,
         },
         thermal: ThermalProfileConfig {

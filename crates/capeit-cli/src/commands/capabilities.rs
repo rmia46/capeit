@@ -1,8 +1,8 @@
-use comfy_table::{presets::UTF8_FULL, Attribute, Cell, Color, Table};
-use capeit_core::provider::AccessMode;
-use capeit_proto::messages::{Command, CommandOutput};
 use crate::client::CapeitClient;
 use crate::error::CliError;
+use capeit_core::provider::AccessMode;
+use capeit_proto::messages::{Command, CommandOutput};
+use comfy_table::{presets::UTF8_FULL, Attribute, Cell, Color, Table};
 
 pub async fn run(client: &CapeitClient, json: bool) -> Result<String, CliError> {
     let output = client.send_command(Command::GetCapabilities).await?;
@@ -21,19 +21,17 @@ pub async fn run(client: &CapeitClient, json: bool) -> Result<String, CliError> 
     }
 
     let mut table = Table::new();
-    table
-        .load_preset(UTF8_FULL)
-        .set_header(vec![
-            Cell::new("Capability")
-                .add_attribute(Attribute::Bold)
-                .fg(Color::Cyan),
-            Cell::new("Access Mode")
-                .add_attribute(Attribute::Bold)
-                .fg(Color::Cyan),
-            Cell::new("Description")
-                .add_attribute(Attribute::Bold)
-                .fg(Color::Cyan),
-        ]);
+    table.load_preset(UTF8_FULL).set_header(vec![
+        Cell::new("Capability")
+            .add_attribute(Attribute::Bold)
+            .fg(Color::Cyan),
+        Cell::new("Access Mode")
+            .add_attribute(Attribute::Bold)
+            .fg(Color::Cyan),
+        Cell::new("Description")
+            .add_attribute(Attribute::Bold)
+            .fg(Color::Cyan),
+    ]);
 
     for cap in caps {
         let (mode_color, mode_str) = match cap.mode {

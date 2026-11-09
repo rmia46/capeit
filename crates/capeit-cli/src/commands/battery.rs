@@ -2,9 +2,9 @@ use clap::{Args, Subcommand};
 use comfy_table::{presets::UTF8_FULL, Attribute, Cell, Color, Table};
 use serde_json::json;
 
-use capeit_proto::messages::{Command, CommandOutput};
 use crate::client::CapeitClient;
 use crate::error::CliError;
+use capeit_proto::messages::{Command, CommandOutput};
 
 #[derive(Subcommand, Debug, Clone)]
 pub enum BatteryCommand {
@@ -53,20 +53,22 @@ async fn battery_status(client: &CapeitClient, json: bool) -> Result<String, Cli
     }
 
     let mut table = Table::new();
-    table
-        .load_preset(UTF8_FULL)
-        .set_header(vec![
-            Cell::new("Battery Metric")
-                .add_attribute(Attribute::Bold)
-                .fg(Color::Cyan),
-            Cell::new("Status")
-                .add_attribute(Attribute::Bold)
-                .fg(Color::Cyan),
-        ]);
+    table.load_preset(UTF8_FULL).set_header(vec![
+        Cell::new("Battery Metric")
+            .add_attribute(Attribute::Bold)
+            .fg(Color::Cyan),
+        Cell::new("Status")
+            .add_attribute(Attribute::Bold)
+            .fg(Color::Cyan),
+    ]);
 
     table.add_row(vec![
         Cell::new("Power Source"),
-        Cell::new(if s.ac_connected { "AC Mains (Connected)" } else { "Battery Discharge" }),
+        Cell::new(if s.ac_connected {
+            "AC Mains (Connected)"
+        } else {
+            "Battery Discharge"
+        }),
     ]);
     table.add_row(vec![
         Cell::new("Current Charge"),
@@ -84,11 +86,7 @@ async fn battery_status(client: &CapeitClient, json: bool) -> Result<String, Cli
     Ok(table.to_string())
 }
 
-async fn set_threshold(
-    client: &CapeitClient,
-    percent: u8,
-    json: bool,
-) -> Result<String, CliError> {
+async fn set_threshold(client: &CapeitClient, percent: u8, json: bool) -> Result<String, CliError> {
     if !(50..=100).contains(&percent) {
         return Err(CliError::ValidationError(format!(
             "Charge threshold must be between 50% and 100%, got {percent}%"
@@ -105,6 +103,8 @@ async fn set_threshold(
             "charge_threshold_pct": percent
         }))?)
     } else {
-        Ok(format!("Battery charge ceiling threshold set to {percent}%."))
+        Ok(format!(
+            "Battery charge ceiling threshold set to {percent}%."
+        ))
     }
 }

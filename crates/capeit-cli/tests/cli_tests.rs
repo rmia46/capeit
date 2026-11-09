@@ -22,8 +22,8 @@ async fn spawn_test_server(
     let dir = tempdir().expect("Failed to create temporary directory");
     let socket_path = dir.path().join("test_capeit.sock");
 
-    let mut config = ServerConfig::new(&socket_path)
-        .with_telemetry_interval(Duration::from_millis(50));
+    let mut config =
+        ServerConfig::new(&socket_path).with_telemetry_interval(Duration::from_millis(50));
 
     if let Some(group) = authorized_group {
         config = config.with_authorized_group(group);
@@ -80,7 +80,9 @@ async fn test_cli_status_and_json() {
         json: true,
         command: Commands::Status,
     };
-    let output_json = execute(cli_json).await.expect("capeit status --json failed");
+    let output_json = execute(cli_json)
+        .await
+        .expect("capeit status --json failed");
     let parsed: serde_json::Value =
         serde_json::from_str(&output_json).expect("Failed to parse status JSON output");
     assert!(parsed.get("cpu_name").is_some(), "JSON missing cpu_name");
@@ -409,7 +411,9 @@ async fn test_cli_gpu_thermal_battery_subcommands() {
     let cli_bat_thresh = Cli {
         socket_path: socket_path.clone(),
         json: false,
-        command: Commands::Battery(BatteryCommand::Threshold(BatteryThresholdArgs { percent: 80 })),
+        command: Commands::Battery(BatteryCommand::Threshold(BatteryThresholdArgs {
+            percent: 80,
+        })),
     };
     // If supported, Ok; if unsupported by motherboard hardware, returns code 5
     let res = execute(cli_bat_thresh).await;
@@ -481,7 +485,9 @@ async fn test_standardized_error_exit_codes() {
     let cli_invalid_thresh = Cli {
         socket_path: socket_path.clone(),
         json: false,
-        command: Commands::Battery(BatteryCommand::Threshold(BatteryThresholdArgs { percent: 20 })),
+        command: Commands::Battery(BatteryCommand::Threshold(BatteryThresholdArgs {
+            percent: 20,
+        })),
     };
     let err = execute(cli_invalid_thresh)
         .await

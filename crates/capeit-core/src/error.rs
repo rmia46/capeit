@@ -1,6 +1,6 @@
+use crate::provider::CapabilityKind;
 use std::io;
 use thiserror::Error;
-use crate::provider::CapabilityKind;
 
 /// Error types occurring during hardware operations or discovery.
 #[derive(Error, Debug)]

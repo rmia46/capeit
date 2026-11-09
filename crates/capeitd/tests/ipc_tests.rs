@@ -1,27 +1,29 @@
+use futures::{SinkExt, StreamExt};
 use std::sync::Arc;
 use std::time::Duration;
-use futures::{SinkExt, StreamExt};
 use tempfile::tempdir;
 use tokio::net::UnixStream;
 use tokio_util::codec::Framed;
 
 use capeit_core::profile::PowerProfile;
 use capeit_proto::codec::CapeitClientCodec;
-use capeit_proto::messages::{
-    ClientMessage, Command, CommandOutput, DaemonMessage,
-};
+use capeit_proto::messages::{ClientMessage, Command, CommandOutput, DaemonMessage};
 use capeitd::{authenticate_peer, DaemonServer, ServerConfig};
 
 /// Helper to launch an ephemeral daemon instance and return socket path and cancel token.
 async fn spawn_test_server(
     telemetry_interval: Duration,
     authorized_group: Option<String>,
-) -> (tempfile::TempDir, std::path::PathBuf, tokio_util::sync::CancellationToken, tokio::task::JoinHandle<()>) {
+) -> (
+    tempfile::TempDir,
+    std::path::PathBuf,
+    tokio_util::sync::CancellationToken,
+    tokio::task::JoinHandle<()>,
+) {
     let dir = tempdir().expect("Failed to create temporary directory");
     let socket_path = dir.path().join("test_capeit.sock");
 
-    let mut config = ServerConfig::new(&socket_path)
-        .with_telemetry_interval(telemetry_interval);
+    let mut config = ServerConfig::new(&socket_path).with_telemetry_interval(telemetry_interval);
 
     if let Some(group) = authorized_group {
         config = config.with_authorized_group(group);
@@ -50,7 +52,10 @@ async fn test_daemon_lifecycle_ephemeral_socket() {
     let (_dir, socket_path, cancel_token, server_handle) =
         spawn_test_server(Duration::from_millis(100), None).await;
 
-    assert!(socket_path.exists(), "Socket should exist when server is running");
+    assert!(
+        socket_path.exists(),
+        "Socket should exist when server is running"
+    );
 
     // Connect to ensure server accepts connections
     let stream = UnixStream::connect(&socket_path).await;
@@ -62,7 +67,10 @@ async fn test_daemon_lifecycle_ephemeral_socket() {
     let _ = server_handle.await;
 
     // Verify socket file was cleaned up
-    assert!(!socket_path.exists(), "Socket file should be removed on server shutdown");
+    assert!(
+        !socket_path.exists(),
+        "Socket file should be removed on server shutdown"
+    );
 }
 
 #[tokio::test]
@@ -70,7 +78,9 @@ async fn test_ping_pong_and_read_queries() {
     let (_dir, socket_path, cancel_token, server_handle) =
         spawn_test_server(Duration::from_millis(100), None).await;
 
-    let stream = UnixStream::connect(&socket_path).await.expect("Failed to connect");
+    let stream = UnixStream::connect(&socket_path)
+        .await
+        .expect("Failed to connect");
     let mut client = Framed::new(stream, CapeitClientCodec::new());
 
     // 1. Test Ping -> Pong
@@ -79,7 +89,11 @@ async fn test_ping_pong_and_read_queries() {
         .await
         .expect("Failed to send Ping");
 
-    let resp = client.next().await.expect("No response received").expect("Framing error");
+    let resp = client
+        .next()
+        .await
+        .expect("No response received")
+        .expect("Framing error");
     assert_eq!(
         resp,
         DaemonMessage::Response {
@@ -94,9 +108,16 @@ async fn test_ping_pong_and_read_queries() {
         .await
         .expect("Failed to send GetCapabilities");
 
-    let resp = client.next().await.expect("No response received").expect("Framing error");
+    let resp = client
+        .next()
+        .await
+        .expect("No response received")
+        .expect("Framing error");
     match resp {
-        DaemonMessage::Response { request_id, result: Ok(CommandOutput::Capabilities(caps)) } => {
+        DaemonMessage::Response {
+            request_id,
+            result: Ok(CommandOutput::Capabilities(caps)),
+        } => {
             assert_eq!(request_id, 2);
             assert!(!caps.is_empty(), "Capabilities should not be empty");
         }
@@ -109,9 +130,16 @@ async fn test_ping_pong_and_read_queries() {
         .await
         .expect("Failed to send GetTelemetry");
 
-    let resp = client.next().await.expect("No response received").expect("Framing error");
+    let resp = client
+        .next()
+        .await
+        .expect("No response received")
+        .expect("Framing error");
     match resp {
-        DaemonMessage::Response { request_id, result: Ok(CommandOutput::Telemetry(telem)) } => {
+        DaemonMessage::Response {
+            request_id,
+            result: Ok(CommandOutput::Telemetry(telem)),
+        } => {
             assert_eq!(request_id, 3);
             assert_eq!(telem.active_profile, "balanced");
             assert!(telem.timestamp_epoch_ms > 0);
@@ -125,9 +153,16 @@ async fn test_ping_pong_and_read_queries() {
         .await
         .expect("Failed to send GetProfiles");
 
-    let resp = client.next().await.expect("No response received").expect("Framing error");
+    let resp = client
+        .next()
+        .await
+        .expect("No response received")
+        .expect("Framing error");
     match resp {
-        DaemonMessage::Response { request_id, result: Ok(CommandOutput::Profiles(profiles)) } => {
+        DaemonMessage::Response {
+            request_id,
+            result: Ok(CommandOutput::Profiles(profiles)),
+        } => {
             assert_eq!(request_id, 4);
             assert!(profiles.get("powersave").is_some());
             assert!(profiles.get("balanced").is_some());
@@ -145,17 +180,26 @@ async fn test_subscribe_telemetry_streaming() {
     let (_dir, socket_path, cancel_token, server_handle) =
         spawn_test_server(Duration::from_millis(30), None).await;
 
-    let stream = UnixStream::connect(&socket_path).await.expect("Failed to connect");
+    let stream = UnixStream::connect(&socket_path)
+        .await
+        .expect("Failed to connect");
     let mut client = Framed::new(stream, CapeitClientCodec::new());
 
     // Subscribe to telemetry
     client
-        .send(ClientMessage::request(10, Command::SubscribeTelemetry { interval_ms: 30 }))
+        .send(ClientMessage::request(
+            10,
+            Command::SubscribeTelemetry { interval_ms: 30 },
+        ))
         .await
         .expect("Failed to send SubscribeTelemetry");
 
     // First frame must be acknowledgement response
-    let ack = client.next().await.expect("No response").expect("Framing error");
+    let ack = client
+        .next()
+        .await
+        .expect("No response")
+        .expect("Framing error");
     assert_eq!(
         ack,
         DaemonMessage::Response {
@@ -190,9 +234,17 @@ async fn test_subscribe_telemetry_streaming() {
         .await
         .expect("Failed to send UnsubscribeTelemetry");
 
-    let mut unsub_ack = client.next().await.expect("No response").expect("Framing error");
+    let mut unsub_ack = client
+        .next()
+        .await
+        .expect("No response")
+        .expect("Framing error");
     while matches!(unsub_ack, DaemonMessage::TelemetryBroadcast(_)) {
-        unsub_ack = client.next().await.expect("No response").expect("Framing error");
+        unsub_ack = client
+            .next()
+            .await
+            .expect("No response")
+            .expect("Framing error");
     }
     assert_eq!(
         unsub_ack,
@@ -218,16 +270,23 @@ async fn test_multi_client_concurrent_subscriptions() {
     for client_id in 0..4 {
         let path = socket_path_arc.clone();
         let handle = tokio::spawn(async move {
-            let stream = UnixStream::connect(&*path).await.expect("Failed to connect");
+            let stream = UnixStream::connect(&*path)
+                .await
+                .expect("Failed to connect");
             let mut client = Framed::new(stream, CapeitClientCodec::new());
 
             client
-                .send(ClientMessage::request(client_id, Command::SubscribeTelemetry { interval_ms: 30 }))
+                .send(ClientMessage::request(
+                    client_id,
+                    Command::SubscribeTelemetry { interval_ms: 30 },
+                ))
                 .await
                 .expect("Failed to send Subscribe");
 
             let ack = client.next().await.expect("No ack").expect("Codec error");
-            assert!(matches!(ack, DaemonMessage::Response { request_id, result: Ok(CommandOutput::Empty) } if request_id == client_id));
+            assert!(
+                matches!(ack, DaemonMessage::Response { request_id, result: Ok(CommandOutput::Empty) } if request_id == client_id)
+            );
 
             // Receive at least 3 broadcasts
             for _ in 0..3 {
@@ -241,7 +300,10 @@ async fn test_multi_client_concurrent_subscriptions() {
                     DaemonMessage::TelemetryBroadcast(snapshot) => {
                         assert!(!snapshot.cpu_name.is_empty());
                     }
-                    other => panic!("Client {} expected TelemetryBroadcast, got {:?}", client_id, other),
+                    other => panic!(
+                        "Client {} expected TelemetryBroadcast, got {:?}",
+                        client_id, other
+                    ),
                 }
             }
         });
@@ -262,7 +324,9 @@ async fn test_so_peercred_extraction_over_socket() {
     let (_dir, socket_path, cancel_token, server_handle) =
         spawn_test_server(Duration::from_millis(100), None).await;
 
-    let stream = UnixStream::connect(&socket_path).await.expect("Failed to connect");
+    let stream = UnixStream::connect(&socket_path)
+        .await
+        .expect("Failed to connect");
     let peer = authenticate_peer(&stream).expect("Failed to extract peer credentials");
 
     let current_pid = std::process::id() as i32;
@@ -290,12 +354,17 @@ async fn test_tier2_authorization_and_safety_validation() {
     let (_dir1, socket_path1, cancel1, handle1) =
         spawn_test_server(Duration::from_millis(100), Some(current_group_name.clone())).await;
 
-    let stream1 = UnixStream::connect(&socket_path1).await.expect("Failed to connect");
+    let stream1 = UnixStream::connect(&socket_path1)
+        .await
+        .expect("Failed to connect");
     let mut client1 = Framed::new(stream1, CapeitClientCodec::new());
 
     // Valid CPU clock limit (3000 MHz within [800, 6200])
     client1
-        .send(ClientMessage::request(100, Command::SetCpuMaxClock { mhz: 3000 }))
+        .send(ClientMessage::request(
+            100,
+            Command::SetCpuMaxClock { mhz: 3000 },
+        ))
         .await
         .expect("Send failed");
     let resp = client1.next().await.expect("No resp").expect("Codec err");
@@ -309,12 +378,18 @@ async fn test_tier2_authorization_and_safety_validation() {
 
     // Invalid CPU clock limit (100 MHz below 800 MHz minimum) -> boundary validation error
     client1
-        .send(ClientMessage::request(101, Command::SetCpuMaxClock { mhz: 100 }))
+        .send(ClientMessage::request(
+            101,
+            Command::SetCpuMaxClock { mhz: 100 },
+        ))
         .await
         .expect("Send failed");
     let resp = client1.next().await.expect("No resp").expect("Codec err");
     match resp {
-        DaemonMessage::Response { request_id: 101, result: Err(err) } => {
+        DaemonMessage::Response {
+            request_id: 101,
+            result: Err(err),
+        } => {
             assert!(err.contains("CPU clock validation error"));
         }
         other => panic!("Expected validation error, got {:?}", other),
@@ -322,7 +397,12 @@ async fn test_tier2_authorization_and_safety_validation() {
 
     // Apply valid profile
     client1
-        .send(ClientMessage::request(102, Command::ApplyProfile { name: "gaming".to_string() }))
+        .send(ClientMessage::request(
+            102,
+            Command::ApplyProfile {
+                name: "gaming".to_string(),
+            },
+        ))
         .await
         .expect("Send failed");
     let resp = client1.next().await.expect("No resp").expect("Codec err");
@@ -330,18 +410,28 @@ async fn test_tier2_authorization_and_safety_validation() {
         resp,
         DaemonMessage::Response {
             request_id: 102,
-            result: Ok(CommandOutput::ProfileApplied { name: "gaming".to_string() }),
+            result: Ok(CommandOutput::ProfileApplied {
+                name: "gaming".to_string()
+            }),
         }
     );
 
     // Apply nonexistent profile
     client1
-        .send(ClientMessage::request(103, Command::ApplyProfile { name: "nonexistent".to_string() }))
+        .send(ClientMessage::request(
+            103,
+            Command::ApplyProfile {
+                name: "nonexistent".to_string(),
+            },
+        ))
         .await
         .expect("Send failed");
     let resp = client1.next().await.expect("No resp").expect("Codec err");
     match resp {
-        DaemonMessage::Response { request_id: 103, result: Err(err) } => {
+        DaemonMessage::Response {
+            request_id: 103,
+            result: Err(err),
+        } => {
             assert!(err.contains("not found"));
         }
         other => panic!("Expected not found error, got {:?}", other),
@@ -350,7 +440,10 @@ async fn test_tier2_authorization_and_safety_validation() {
     // Save and delete profile
     let custom_profile = PowerProfile::new("custom_test", "Custom test profile");
     client1
-        .send(ClientMessage::request(104, Command::SaveProfile(custom_profile)))
+        .send(ClientMessage::request(
+            104,
+            Command::SaveProfile(custom_profile),
+        ))
         .await
         .expect("Send failed");
     let resp = client1.next().await.expect("No resp").expect("Codec err");
@@ -363,7 +456,12 @@ async fn test_tier2_authorization_and_safety_validation() {
     );
 
     client1
-        .send(ClientMessage::request(105, Command::DeleteProfile { name: "custom_test".to_string() }))
+        .send(ClientMessage::request(
+            105,
+            Command::DeleteProfile {
+                name: "custom_test".to_string(),
+            },
+        ))
         .await
         .expect("Send failed");
     let resp = client1.next().await.expect("No resp").expect("Codec err");
@@ -381,10 +479,15 @@ async fn test_tier2_authorization_and_safety_validation() {
     // 2. Unauthorized server: configured with a fictitious group
     // (Only runs rejection check if test process is non-root)
     if !nix::unistd::getuid().is_root() {
-        let (_dir2, socket_path2, cancel2, handle2) =
-            spawn_test_server(Duration::from_millis(100), Some("definitely_nonexistent_group_xyz".to_string())).await;
+        let (_dir2, socket_path2, cancel2, handle2) = spawn_test_server(
+            Duration::from_millis(100),
+            Some("definitely_nonexistent_group_xyz".to_string()),
+        )
+        .await;
 
-        let stream2 = UnixStream::connect(&socket_path2).await.expect("Failed to connect");
+        let stream2 = UnixStream::connect(&socket_path2)
+            .await
+            .expect("Failed to connect");
         let mut client2 = Framed::new(stream2, CapeitClientCodec::new());
 
         // Read command Ping is still allowed (Tier 1)
@@ -403,12 +506,18 @@ async fn test_tier2_authorization_and_safety_validation() {
 
         // Mutating command is denied (Tier 2)
         client2
-            .send(ClientMessage::request(201, Command::SetCpuMaxClock { mhz: 3000 }))
+            .send(ClientMessage::request(
+                201,
+                Command::SetCpuMaxClock { mhz: 3000 },
+            ))
             .await
             .expect("Send failed");
         let resp = client2.next().await.expect("No resp").expect("Codec err");
         match resp {
-            DaemonMessage::Response { request_id: 201, result: Err(err) } => {
+            DaemonMessage::Response {
+                request_id: 201,
+                result: Err(err),
+            } => {
                 assert!(err.contains("Unauthorized mutation attempted"));
             }
             other => panic!("Expected unauthorized error, got {:?}", other),

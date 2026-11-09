@@ -32,8 +32,9 @@ async fn test_nvidia_gpu_provider_suspended_telemetry() {
     fs::create_dir_all(&pci_path).unwrap();
     fs::write(pci_path.join("runtime_status"), "suspended\n").unwrap();
 
-    let provider = NvidiaGpuProvider::probe_with_bus_id_and_root(root.to_path_buf(), "0000:01:00.0")
-        .expect("Probe should succeed");
+    let provider =
+        NvidiaGpuProvider::probe_with_bus_id_and_root(root.to_path_buf(), "0000:01:00.0")
+            .expect("Probe should succeed");
 
     assert!(provider.is_suspended());
 
@@ -57,7 +58,11 @@ async fn test_amd_gpu_provider_virtual_mock() {
 
     fs::write(device_dir.join("vendor"), "0x1002\n").unwrap();
     fs::write(device_dir.join("product_name"), "AMD Radeon RX 6800M\n").unwrap();
-    fs::write(device_dir.join("power_dpm_force_performance_level"), "auto\n").unwrap();
+    fs::write(
+        device_dir.join("power_dpm_force_performance_level"),
+        "auto\n",
+    )
+    .unwrap();
     fs::write(device_dir.join("gpu_busy_percent"), "35\n").unwrap();
     fs::write(device_dir.join("mem_info_vram_used"), "1073741824\n").unwrap(); // 1 GB
     fs::write(device_dir.join("mem_info_vram_total"), "8589934592\n").unwrap(); // 8 GB
@@ -83,20 +88,26 @@ async fn test_amd_gpu_provider_virtual_mock() {
     // Test locking clocks / performance level
     provider.lock_core_clocks(2000, 2200).await.unwrap();
     assert_eq!(
-        fs::read_to_string(device_dir.join("power_dpm_force_performance_level")).unwrap().trim(),
+        fs::read_to_string(device_dir.join("power_dpm_force_performance_level"))
+            .unwrap()
+            .trim(),
         "high"
     );
 
     provider.reset_clocks().await.unwrap();
     assert_eq!(
-        fs::read_to_string(device_dir.join("power_dpm_force_performance_level")).unwrap().trim(),
+        fs::read_to_string(device_dir.join("power_dpm_force_performance_level"))
+            .unwrap()
+            .trim(),
         "auto"
     );
 
     // Test setting power limit (120 Watts)
     provider.set_power_limit_watts(120).await.unwrap();
     assert_eq!(
-        fs::read_to_string(hwmon_dir.join("power1_cap")).unwrap().trim(),
+        fs::read_to_string(hwmon_dir.join("power1_cap"))
+            .unwrap()
+            .trim(),
         "120000000"
     );
 }
@@ -111,7 +122,11 @@ async fn test_intel_gpu_provider_virtual_mock() {
     fs::create_dir_all(&device_dir).unwrap();
 
     fs::write(device_dir.join("vendor"), "0x8086\n").unwrap();
-    fs::write(device_dir.join("product_name"), "Intel Raptor Lake UHD Graphics\n").unwrap();
+    fs::write(
+        device_dir.join("product_name"),
+        "Intel Raptor Lake UHD Graphics\n",
+    )
+    .unwrap();
     fs::write(card_dir.join("gt_max_freq_mhz"), "1550\n").unwrap();
     fs::write(card_dir.join("gt_act_freq_mhz"), "800\n").unwrap();
     fs::write(card_dir.join("gt_RP0_freq_mhz"), "1550\n").unwrap();
@@ -128,14 +143,18 @@ async fn test_intel_gpu_provider_virtual_mock() {
     // Lock max frequency to 1100 MHz
     provider.lock_core_clocks(400, 1100).await.unwrap();
     assert_eq!(
-        fs::read_to_string(card_dir.join("gt_max_freq_mhz")).unwrap().trim(),
+        fs::read_to_string(card_dir.join("gt_max_freq_mhz"))
+            .unwrap()
+            .trim(),
         "1100"
     );
 
     // Reset clocks back to RP0
     provider.reset_clocks().await.unwrap();
     assert_eq!(
-        fs::read_to_string(card_dir.join("gt_max_freq_mhz")).unwrap().trim(),
+        fs::read_to_string(card_dir.join("gt_max_freq_mhz"))
+            .unwrap()
+            .trim(),
         "1550"
     );
 }
@@ -158,7 +177,8 @@ async fn test_composite_gpu_provider_delegation() {
     fs::write(pci_nvidia.join("vendor"), "0x10de\n").unwrap();
     fs::write(pci_nvidia.join("power/runtime_status"), "suspended\n").unwrap();
 
-    let composite = CompositeGpuProvider::probe_with_root(root).expect("Composite probe should succeed");
+    let composite =
+        CompositeGpuProvider::probe_with_root(root).expect("Composite probe should succeed");
     assert!(composite.is_suspended());
     let telem = composite.get_telemetry().await.unwrap();
     assert_eq!(telem.vendor, "NVIDIA");
@@ -166,7 +186,12 @@ async fn test_composite_gpu_provider_delegation() {
     assert_eq!(telem.clock_mhz, 0);
 
     assert!(composite.secondary().is_some());
-    let i_telem = composite.secondary().unwrap().get_telemetry().await.unwrap();
+    let i_telem = composite
+        .secondary()
+        .unwrap()
+        .get_telemetry()
+        .await
+        .unwrap();
     assert_eq!(i_telem.vendor, "Intel");
     assert_eq!(i_telem.clock_mhz, 600);
 }

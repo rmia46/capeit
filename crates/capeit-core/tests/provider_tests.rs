@@ -1,10 +1,10 @@
-use std::sync::Arc;
 use async_trait::async_trait;
 use capeit_core::error::HardwareResult;
 use capeit_core::provider::{
     AccessMode, Capability, CapabilityKind, CpuProvider, HardwareProvider, ProviderDescriptor,
 };
 use capeit_core::registry::ProviderRegistry;
+use std::sync::Arc;
 
 #[derive(Debug)]
 struct MockCpuProvider {

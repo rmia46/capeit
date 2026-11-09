@@ -2,10 +2,10 @@ use clap::{Args, Subcommand};
 use comfy_table::{presets::UTF8_FULL, Attribute, Cell, Color, Table};
 use serde_json::json;
 
-use capeit_core::safety::{SafeCpuClock, SafeWatts};
-use capeit_proto::messages::{Command, CommandOutput};
 use crate::client::CapeitClient;
 use crate::error::CliError;
+use capeit_core::safety::{SafeCpuClock, SafeWatts};
+use capeit_proto::messages::{Command, CommandOutput};
 
 #[derive(Subcommand, Debug, Clone)]
 pub enum CpuCommand {
@@ -65,11 +65,7 @@ fn parse_toggle(s: &str) -> Result<bool, CliError> {
     }
 }
 
-pub async fn run(
-    client: &CapeitClient,
-    cmd: CpuCommand,
-    json: bool,
-) -> Result<String, CliError> {
+pub async fn run(client: &CapeitClient, cmd: CpuCommand, json: bool) -> Result<String, CliError> {
     match cmd {
         CpuCommand::Status => cpu_status(client, json).await,
         CpuCommand::Frequency(args) => set_frequency(client, args.max, json).await,
@@ -115,20 +111,22 @@ async fn cpu_status(client: &CapeitClient, json: bool) -> Result<String, CliErro
     let max_freq = s.cpu_frequencies_mhz.iter().max().copied().unwrap_or(0);
 
     let mut table = Table::new();
-    table
-        .load_preset(UTF8_FULL)
-        .set_header(vec![
-            Cell::new("CPU Metric")
-                .add_attribute(Attribute::Bold)
-                .fg(Color::Cyan),
-            Cell::new("Value")
-                .add_attribute(Attribute::Bold)
-                .fg(Color::Cyan),
-        ]);
+    table.load_preset(UTF8_FULL).set_header(vec![
+        Cell::new("CPU Metric")
+            .add_attribute(Attribute::Bold)
+            .fg(Color::Cyan),
+        Cell::new("Value")
+            .add_attribute(Attribute::Bold)
+            .fg(Color::Cyan),
+    ]);
 
     table.add_row(vec![
         Cell::new("Model Name"),
-        Cell::new(if s.cpu_name.is_empty() { "Unknown CPU" } else { &s.cpu_name }),
+        Cell::new(if s.cpu_name.is_empty() {
+            "Unknown CPU"
+        } else {
+            &s.cpu_name
+        }),
     ]);
     table.add_row(vec![
         Cell::new("Package Temperature"),
@@ -144,15 +142,26 @@ async fn cpu_status(client: &CapeitClient, json: bool) -> Result<String, CliErro
     ]);
     table.add_row(vec![
         Cell::new("Energy Performance Preference"),
-        Cell::new(if s.cpu_epp.is_empty() { "default" } else { &s.cpu_epp }),
+        Cell::new(if s.cpu_epp.is_empty() {
+            "default"
+        } else {
+            &s.cpu_epp
+        }),
     ]);
     table.add_row(vec![
         Cell::new("Turbo Boost"),
-        Cell::new(if s.cpu_turbo_enabled { "Enabled" } else { "Disabled" }),
+        Cell::new(if s.cpu_turbo_enabled {
+            "Enabled"
+        } else {
+            "Disabled"
+        }),
     ]);
     table.add_row(vec![
         Cell::new("Core Frequencies"),
-        Cell::new(format!("Avg: {avg_freq} MHz (Min: {min_freq} MHz, Max: {max_freq} MHz across {} threads)", s.cpu_frequencies_mhz.len())),
+        Cell::new(format!(
+            "Avg: {avg_freq} MHz (Min: {min_freq} MHz, Max: {max_freq} MHz across {} threads)",
+            s.cpu_frequencies_mhz.len()
+        )),
     ]);
 
     Ok(table.to_string())
@@ -172,7 +181,11 @@ async fn set_frequency(client: &CapeitClient, mhz: u32, json: bool) -> Result<St
     }
 }
 
-async fn set_governor(client: &CapeitClient, governor: &str, json: bool) -> Result<String, CliError> {
+async fn set_governor(
+    client: &CapeitClient,
+    governor: &str,
+    json: bool,
+) -> Result<String, CliError> {
     client
         .send_command(Command::SetCpuGovernor {
             governor: governor.to_string(),
@@ -202,13 +215,17 @@ async fn set_epp(client: &CapeitClient, hint: &str, json: bool) -> Result<String
             "epp": hint
         }))?)
     } else {
-        Ok(format!("CPU Energy-Performance Preference set to '{hint}'."))
+        Ok(format!(
+            "CPU Energy-Performance Preference set to '{hint}'."
+        ))
     }
 }
 
 async fn set_turbo(client: &CapeitClient, state: &str, json: bool) -> Result<String, CliError> {
     let enabled = parse_toggle(state)?;
-    client.send_command(Command::SetCpuTurbo { enabled }).await?;
+    client
+        .send_command(Command::SetCpuTurbo { enabled })
+        .await?;
 
     let state_str = if enabled { "enabled" } else { "disabled" };
     if json {
@@ -243,13 +260,21 @@ async fn set_power(
             "pl2_watts": pl2
         }))?)
     } else {
-        Ok(format!("CPU power limits configured: PL1 = {pl1}W, PL2 = {pl2}W."))
+        Ok(format!(
+            "CPU power limits configured: PL1 = {pl1}W, PL2 = {pl2}W."
+        ))
     }
 }
 
-async fn toggle_e_cores(client: &CapeitClient, state: &str, json: bool) -> Result<String, CliError> {
+async fn toggle_e_cores(
+    client: &CapeitClient,
+    state: &str,
+    json: bool,
+) -> Result<String, CliError> {
     let enable = parse_toggle(state)?;
-    client.send_command(Command::ToggleECores { enable }).await?;
+    client
+        .send_command(Command::ToggleECores { enable })
+        .await?;
 
     let state_str = if enable { "enabled" } else { "disabled" };
     if json {

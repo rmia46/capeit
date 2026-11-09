@@ -1,5 +1,5 @@
-use clap::Parser;
 use capeit_cli::{execute, Cli};
+use clap::Parser;
 
 #[tokio::main]
 async fn main() {

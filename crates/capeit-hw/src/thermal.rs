@@ -1,6 +1,6 @@
+use async_trait::async_trait;
 use std::fs;
 use std::path::{Path, PathBuf};
-use async_trait::async_trait;
 use tracing::debug;
 
 use capeit_core::error::{HardwareError, HardwareResult};

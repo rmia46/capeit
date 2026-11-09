@@ -1,7 +1,7 @@
-use serde::{Deserialize, Serialize};
 use capeit_core::profile::{PowerProfile, ProfileSet};
 use capeit_core::provider::Capability;
 use capeit_core::telemetry::TelemetrySnapshot;
+use serde::{Deserialize, Serialize};
 
 /// Wrapper envelope associating a unique request identifier with a client command.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]

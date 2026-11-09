@@ -2,9 +2,9 @@ use clap::{Args, Subcommand};
 use comfy_table::{presets::UTF8_FULL, Attribute, Cell, Color, Table};
 use serde_json::json;
 
-use capeit_proto::messages::{Command, CommandOutput};
 use crate::client::CapeitClient;
 use crate::error::CliError;
+use capeit_proto::messages::{Command, CommandOutput};
 
 #[derive(Subcommand, Debug, Clone)]
 pub enum GpuCommand {
@@ -38,11 +38,7 @@ pub struct GpuPowerArgs {
     pub limit: u32,
 }
 
-pub async fn run(
-    client: &CapeitClient,
-    cmd: GpuCommand,
-    json: bool,
-) -> Result<String, CliError> {
+pub async fn run(client: &CapeitClient, cmd: GpuCommand, json: bool) -> Result<String, CliError> {
     match cmd {
         GpuCommand::Status => gpu_status(client, json).await,
         GpuCommand::Clock(args) => set_clock(client, args, json).await,
@@ -92,25 +88,24 @@ async fn gpu_status(client: &CapeitClient, json: bool) -> Result<String, CliErro
     };
 
     let mut table = Table::new();
-    table
-        .load_preset(UTF8_FULL)
-        .set_header(vec![
-            Cell::new("GPU Metric")
-                .add_attribute(Attribute::Bold)
-                .fg(Color::Cyan),
-            Cell::new("Value")
-                .add_attribute(Attribute::Bold)
-                .fg(Color::Cyan),
-        ]);
+    table.load_preset(UTF8_FULL).set_header(vec![
+        Cell::new("GPU Metric")
+            .add_attribute(Attribute::Bold)
+            .fg(Color::Cyan),
+        Cell::new("Value")
+            .add_attribute(Attribute::Bold)
+            .fg(Color::Cyan),
+    ]);
 
     table.add_row(vec![
         Cell::new("Device Name"),
-        Cell::new(if s.gpu_name.is_empty() { "Generic GPU" } else { &s.gpu_name }),
+        Cell::new(if s.gpu_name.is_empty() {
+            "Generic GPU"
+        } else {
+            &s.gpu_name
+        }),
     ]);
-    table.add_row(vec![
-        Cell::new("Power State"),
-        Cell::new(status_str),
-    ]);
+    table.add_row(vec![Cell::new("Power State"), Cell::new(status_str)]);
     table.add_row(vec![
         Cell::new("Core Temperature"),
         Cell::new(format!("{:.1} °C", s.gpu_temp_c)),
@@ -129,7 +124,10 @@ async fn gpu_status(client: &CapeitClient, json: bool) -> Result<String, CliErro
     ]);
     table.add_row(vec![
         Cell::new("VRAM Allocation"),
-        Cell::new(format!("{} MB / {} MB ({:.1} %)", s.vram_used_mb, s.vram_total_mb, vram_pct)),
+        Cell::new(format!(
+            "{} MB / {} MB ({:.1} %)",
+            s.vram_used_mb, s.vram_total_mb, vram_pct
+        )),
     ]);
 
     Ok(table.to_string())
@@ -159,7 +157,8 @@ async fn set_clock(
     } else if let Some(range) = args.range {
         if range.len() != 2 {
             return Err(CliError::ValidationError(
-                "--range requires exactly two values: MIN and MAX (e.g. --range 800 1905)".to_string(),
+                "--range requires exactly two values: MIN and MAX (e.g. --range 800 1905)"
+                    .to_string(),
             ));
         }
         let min_mhz = range[0];
@@ -181,7 +180,9 @@ async fn set_clock(
                 "max_clock_mhz": max_mhz
             }))?)
         } else {
-            Ok(format!("GPU core clock range locked to {min_mhz} - {max_mhz} MHz."))
+            Ok(format!(
+                "GPU core clock range locked to {min_mhz} - {max_mhz} MHz."
+            ))
         }
     } else if args.reset {
         client.send_command(Command::ResetGpuClocks).await?;

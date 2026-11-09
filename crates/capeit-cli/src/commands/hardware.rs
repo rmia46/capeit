@@ -1,11 +1,11 @@
-use std::fs;
-use std::path::Path;
 use comfy_table::{presets::UTF8_FULL, Attribute, Cell, Color, Table};
 use serde::{Deserialize, Serialize};
+use std::fs;
+use std::path::Path;
 
-use capeit_proto::messages::{Command, CommandOutput};
 use crate::client::CapeitClient;
 use crate::error::CliError;
+use capeit_proto::messages::{Command, CommandOutput};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct HardwareReport {
@@ -65,19 +65,17 @@ pub async fn run(client: &CapeitClient, json: bool) -> Result<String, CliError> 
     }
 
     let mut table = Table::new();
-    table
-        .load_preset(UTF8_FULL)
-        .set_header(vec![
-            Cell::new("Subsystem")
-                .add_attribute(Attribute::Bold)
-                .fg(Color::Cyan),
-            Cell::new("Component / Property")
-                .add_attribute(Attribute::Bold)
-                .fg(Color::Cyan),
-            Cell::new("Specification")
-                .add_attribute(Attribute::Bold)
-                .fg(Color::Cyan),
-        ]);
+    table.load_preset(UTF8_FULL).set_header(vec![
+        Cell::new("Subsystem")
+            .add_attribute(Attribute::Bold)
+            .fg(Color::Cyan),
+        Cell::new("Component / Property")
+            .add_attribute(Attribute::Bold)
+            .fg(Color::Cyan),
+        Cell::new("Specification")
+            .add_attribute(Attribute::Bold)
+            .fg(Color::Cyan),
+    ]);
 
     table.add_row(vec![
         Cell::new("System (DMI)"),

@@ -1,6 +1,6 @@
+use async_trait::async_trait;
 use std::fs;
 use std::path::{Path, PathBuf};
-use async_trait::async_trait;
 use tracing::debug;
 
 use capeit_core::error::{HardwareError, HardwareResult};
@@ -48,7 +48,9 @@ impl IntelGpuProvider {
             }
         }
 
-        Err(HardwareError::NotFound("No Intel Graphics GPU detected".into()))
+        Err(HardwareError::NotFound(
+            "No Intel Graphics GPU detected".into(),
+        ))
     }
 
     fn from_paths(root: PathBuf, card_path: PathBuf, device_path: PathBuf) -> HardwareResult<Self> {
@@ -63,7 +65,10 @@ impl IntelGpuProvider {
             }
         }
 
-        debug!("Discovered Intel GPU at {:?} (pci: {:?})", card_path, pci_bus_id);
+        debug!(
+            "Discovered Intel GPU at {:?} (pci: {:?})",
+            card_path, pci_bus_id
+        );
 
         Ok(Self {
             sysfs_root: root,
@@ -147,7 +152,9 @@ impl HardwareProvider for IntelGpuProvider {
 impl GpuProvider for IntelGpuProvider {
     fn is_suspended(&self) -> bool {
         if let Some(ref bus) = self.pci_bus_id {
-            let path = self.sysfs_root.join(format!("sys/bus/pci/devices/{}/power/runtime_status", bus));
+            let path = self
+                .sysfs_root
+                .join(format!("sys/bus/pci/devices/{}/power/runtime_status", bus));
             if let Ok(status) = fs::read_to_string(path) {
                 return status.trim() == "suspended";
             }
@@ -213,7 +220,10 @@ impl GpuProvider for IntelGpuProvider {
             HardwareError::UnsupportedCapability(CapabilityKind::GpuCoreClockLock)
         })?;
 
-        if let Some(rp0) = self.rp0_freq_path().and_then(|p| fs::read_to_string(p).ok()) {
+        if let Some(rp0) = self
+            .rp0_freq_path()
+            .and_then(|p| fs::read_to_string(p).ok())
+        {
             let _ = fs::write(max_path, rp0.trim());
         }
 

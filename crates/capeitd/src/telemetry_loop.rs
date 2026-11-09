@@ -46,7 +46,10 @@ impl TelemetryLoop {
 
     /// Executes the periodic sampling and broadcast loop until cancelled.
     pub async fn run(self) {
-        info!("Starting live hardware telemetry loop (interval: {:?})", self.interval);
+        info!(
+            "Starting live hardware telemetry loop (interval: {:?})",
+            self.interval
+        );
         let mut ticker = tokio::time::interval(self.interval);
 
         loop {
@@ -128,41 +131,70 @@ impl TelemetryLoop {
                     gt.vram_total_mb,
                 )
             } else {
-                ("Discrete/Integrated GPU".into(), false, true, 40.0, 0, 0.0, 0.0, 0, 0)
+                (
+                    "Discrete/Integrated GPU".into(),
+                    false,
+                    true,
+                    40.0,
+                    0,
+                    0.0,
+                    0.0,
+                    0,
+                    0,
+                )
             }
         } else {
-            ("Discrete/Integrated GPU".into(), false, true, 40.0, 0, 0.0, 0.0, 0, 0)
+            (
+                "Discrete/Integrated GPU".into(),
+                false,
+                true,
+                40.0,
+                0,
+                0.0,
+                0.0,
+                0,
+                0,
+            )
         };
 
         // 3. Thermal Telemetry
-        let (platform_profile, fan_speeds_rpm, cpu_package_temp_c) = if let Some(thermal) = &self.registry.thermal {
-            let pp = thermal
-                .get_platform_profile()
-                .await
-                .ok()
-                .filter(|p| !p.current.is_empty())
-                .map(|p| p.current)
-                .unwrap_or_else(|| active_profile.to_string());
+        let (platform_profile, fan_speeds_rpm, cpu_package_temp_c) =
+            if let Some(thermal) = &self.registry.thermal {
+                let pp = thermal
+                    .get_platform_profile()
+                    .await
+                    .ok()
+                    .filter(|p| !p.current.is_empty())
+                    .map(|p| p.current)
+                    .unwrap_or_else(|| active_profile.to_string());
 
-            let fans = thermal
-                .get_fan_devices()
-                .await
-                .ok()
-                .map(|devices| devices.into_iter().map(|d| (d.label, d.current_rpm)).collect())
-                .unwrap_or_default();
+                let fans = thermal
+                    .get_fan_devices()
+                    .await
+                    .ok()
+                    .map(|devices| {
+                        devices
+                            .into_iter()
+                            .map(|d| (d.label, d.current_rpm))
+                            .collect()
+                    })
+                    .unwrap_or_default();
 
-            let readings = thermal.get_sensor_readings().await.unwrap_or_default();
-            let temp = readings
-                .iter()
-                .find(|s| s.label.to_lowercase().contains("package") || s.label.to_lowercase().contains("core"))
-                .map(|s| s.temp_c)
-                .or_else(|| readings.first().map(|s| s.temp_c))
-                .unwrap_or(45.0);
+                let readings = thermal.get_sensor_readings().await.unwrap_or_default();
+                let temp = readings
+                    .iter()
+                    .find(|s| {
+                        s.label.to_lowercase().contains("package")
+                            || s.label.to_lowercase().contains("core")
+                    })
+                    .map(|s| s.temp_c)
+                    .or_else(|| readings.first().map(|s| s.temp_c))
+                    .unwrap_or(45.0);
 
-            (pp, fans, temp)
-        } else {
-            (active_profile.to_string(), Vec::new(), 45.0)
-        };
+                (pp, fans, temp)
+            } else {
+                (active_profile.to_string(), Vec::new(), 45.0)
+            };
 
         // 4. Battery Telemetry
         let (ac_connected, battery_capacity_pct, battery_power_w, battery_health_pct) =

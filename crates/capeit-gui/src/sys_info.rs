@@ -1,5 +1,5 @@
-use std::process::Command as StdCommand;
 use serde::{Deserialize, Serialize};
+use std::process::Command as StdCommand;
 use tracing::warn;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -207,7 +207,8 @@ pub fn check_service_conflicts() -> String {
     }
 
     if active.is_empty() {
-        "Optimal: No conflicting background power daemons (TLP, PPD, auto-cpufreq) detected.".to_string()
+        "Optimal: No conflicting background power daemons (TLP, PPD, auto-cpufreq) detected."
+            .to_string()
     } else {
         format!(
             "Notice: Active conflicting service(s) detected: {}. Consider disabling them to prevent hardware policy conflicts.",

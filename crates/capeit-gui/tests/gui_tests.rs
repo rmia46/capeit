@@ -9,13 +9,9 @@ use capeit_core::profile::{
 use capeit_core::provider::{AccessMode, Capability, CapabilityKind};
 use capeit_core::telemetry::TelemetrySnapshot;
 use capeit_proto::codec::CapeitCodec;
-use capeit_proto::messages::{
-    ClientMessage, Command, CommandOutput, DaemonMessage,
-};
+use capeit_proto::messages::{ClientMessage, Command, CommandOutput, DaemonMessage};
 
-use capeit_gui::bridge::{
-    connect_daemon, fetch_capabilities, fetch_profiles, subscribe_telemetry,
-};
+use capeit_gui::bridge::{connect_daemon, fetch_capabilities, fetch_profiles, subscribe_telemetry};
 use capeit_gui::conversion::{
     build_power_profile, calculate_average_frequency, extract_fan_rpms, format_uptime,
 };
@@ -76,21 +72,15 @@ fn test_build_power_profile_conversion() {
     assert_eq!(profile.cpu.pl1_watts, Some(55));
     assert_eq!(profile.cpu.pl2_watts, Some(45));
     assert_eq!(profile.gpu.locked_clock_mhz, Some(2100));
-    assert_eq!(profile.thermal.platform_profile.as_deref(), Some("performance"));
+    assert_eq!(
+        profile.thermal.platform_profile.as_deref(),
+        Some("performance")
+    );
 }
 
 #[test]
 fn test_build_power_profile_zero_unconstrained() {
-    let profile = build_power_profile(
-        "unconstrained",
-        "No limits",
-        0,
-        0,
-        0,
-        0,
-        "",
-        "",
-    );
+    let profile = build_power_profile("unconstrained", "No limits", 0, 0, 0, 0, "", "");
 
     assert_eq!(profile.name, "unconstrained");
     assert_eq!(profile.cpu.max_frequency_mhz, None);
@@ -144,14 +134,28 @@ async fn test_ipc_client_bridge_mock_server() {
                 match req.command {
                     Command::GetCapabilities => {
                         let caps = vec![
-                            Capability::new(CapabilityKind::CpuMaxFrequency, AccessMode::ReadWrite, "CPU Max"),
-                            Capability::new(CapabilityKind::BatteryChargeThreshold, AccessMode::ReadWrite, "Charge Stop"),
-                            Capability::new(CapabilityKind::PlatformProfile, AccessMode::ReadWrite, "ACPI Platform Profile"),
+                            Capability::new(
+                                CapabilityKind::CpuMaxFrequency,
+                                AccessMode::ReadWrite,
+                                "CPU Max",
+                            ),
+                            Capability::new(
+                                CapabilityKind::BatteryChargeThreshold,
+                                AccessMode::ReadWrite,
+                                "Charge Stop",
+                            ),
+                            Capability::new(
+                                CapabilityKind::PlatformProfile,
+                                AccessMode::ReadWrite,
+                                "ACPI Platform Profile",
+                            ),
                         ];
-                        let _ = server.send(DaemonMessage::Response {
-                            request_id: req.request_id,
-                            result: Ok(CommandOutput::Capabilities(caps)),
-                        }).await;
+                        let _ = server
+                            .send(DaemonMessage::Response {
+                                request_id: req.request_id,
+                                result: Ok(CommandOutput::Capabilities(caps)),
+                            })
+                            .await;
                     }
                     Command::GetProfiles => {
                         let mut set = ProfileSet::default();
@@ -179,16 +183,20 @@ async fn test_ipc_client_bridge_mock_server() {
                                 },
                             },
                         );
-                        let _ = server.send(DaemonMessage::Response {
-                            request_id: req.request_id,
-                            result: Ok(CommandOutput::Profiles(set)),
-                        }).await;
+                        let _ = server
+                            .send(DaemonMessage::Response {
+                                request_id: req.request_id,
+                                result: Ok(CommandOutput::Profiles(set)),
+                            })
+                            .await;
                     }
                     Command::SubscribeTelemetry { .. } => {
-                        let _ = server.send(DaemonMessage::Response {
-                            request_id: req.request_id,
-                            result: Ok(CommandOutput::Empty),
-                        }).await;
+                        let _ = server
+                            .send(DaemonMessage::Response {
+                                request_id: req.request_id,
+                                result: Ok(CommandOutput::Empty),
+                            })
+                            .await;
 
                         // Broadcast a test telemetry frame
                         let snapshot = TelemetrySnapshot {
@@ -208,10 +216,15 @@ async fn test_ipc_client_bridge_mock_server() {
                             battery_capacity_pct: 80,
                             battery_health_pct: 98.5,
                             battery_power_w: 0.0,
-                            fan_speeds_rpm: vec![("CPU Fan".to_string(), 2100), ("GPU Fan".to_string(), 0)],
+                            fan_speeds_rpm: vec![
+                                ("CPU Fan".to_string(), 2100),
+                                ("GPU Fan".to_string(), 0),
+                            ],
                             ..Default::default()
                         };
-                        let _ = server.send(DaemonMessage::TelemetryBroadcast(snapshot)).await;
+                        let _ = server
+                            .send(DaemonMessage::TelemetryBroadcast(snapshot))
+                            .await;
                     }
                     _ => {}
                 }
@@ -229,8 +242,12 @@ async fn test_ipc_client_bridge_mock_server() {
         .await
         .expect("fetch capabilities");
     assert_eq!(caps.len(), 3);
-    assert!(caps.iter().any(|c| c.kind == CapabilityKind::BatteryChargeThreshold));
-    assert!(caps.iter().any(|c| c.kind == CapabilityKind::PlatformProfile));
+    assert!(caps
+        .iter()
+        .any(|c| c.kind == CapabilityKind::BatteryChargeThreshold));
+    assert!(caps
+        .iter()
+        .any(|c| c.kind == CapabilityKind::PlatformProfile));
 
     // 2. Fetch Profiles
     let profiles = fetch_profiles(&mut client, 2)
@@ -252,7 +269,10 @@ async fn test_ipc_client_bridge_mock_server() {
             let (cpu_fan, gpu_fan) = extract_fan_rpms(&snapshot.fan_speeds_rpm);
             assert_eq!(cpu_fan, 2100);
             assert_eq!(gpu_fan, 0);
-            assert_eq!(calculate_average_frequency(&snapshot.cpu_frequencies_mhz), 2800);
+            assert_eq!(
+                calculate_average_frequency(&snapshot.cpu_frequencies_mhz),
+                2800
+            );
         }
         other => panic!("Expected TelemetryBroadcast frame, got {other:?}"),
     }

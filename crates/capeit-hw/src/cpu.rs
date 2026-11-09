@@ -1,8 +1,8 @@
+use async_trait::async_trait;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::Instant;
-use async_trait::async_trait;
 use tracing::{debug, warn};
 
 use capeit_core::error::{HardwareError, HardwareResult};
@@ -279,13 +279,17 @@ impl CpuProvider for LinuxCpuProvider {
     }
 
     async fn set_turbo_enabled(&self, enabled: bool) -> HardwareResult<()> {
-        let intel_pstate = self.sysfs_root.join("sys/devices/system/cpu/intel_pstate/no_turbo");
+        let intel_pstate = self
+            .sysfs_root
+            .join("sys/devices/system/cpu/intel_pstate/no_turbo");
         if intel_pstate.exists() {
             let val = if enabled { "0" } else { "1" };
             return fs::write(intel_pstate, val).map_err(HardwareError::Io);
         }
 
-        let amd_boost = self.sysfs_root.join("sys/devices/system/cpu/amd_pstate/cpb_boost");
+        let amd_boost = self
+            .sysfs_root
+            .join("sys/devices/system/cpu/amd_pstate/cpb_boost");
         if amd_boost.exists() {
             let val = if enabled { "1" } else { "0" };
             return fs::write(amd_boost, val).map_err(HardwareError::Io);
@@ -357,9 +361,10 @@ impl CpuProvider for LinuxCpuProvider {
             Err(_) => return Ok(0.0),
         };
 
-        let mut state = self.energy_state.lock().map_err(|_| {
-            HardwareError::Internal("Energy state mutex poisoned".into())
-        })?;
+        let mut state = self
+            .energy_state
+            .lock()
+            .map_err(|_| HardwareError::Internal("Energy state mutex poisoned".into()))?;
 
         let now = Instant::now();
         let elapsed_us = now.duration_since(state.last_time).as_micros() as f32;
@@ -423,13 +428,17 @@ impl CpuProvider for LinuxCpuProvider {
     }
 
     async fn get_turbo_enabled(&self) -> HardwareResult<Option<bool>> {
-        let intel_pstate = self.sysfs_root.join("sys/devices/system/cpu/intel_pstate/no_turbo");
+        let intel_pstate = self
+            .sysfs_root
+            .join("sys/devices/system/cpu/intel_pstate/no_turbo");
         if intel_pstate.exists() {
             if let Ok(c) = fs::read_to_string(intel_pstate) {
                 return Ok(Some(c.trim() == "0"));
             }
         }
-        let amd_boost = self.sysfs_root.join("sys/devices/system/cpu/amd_pstate/cpb_boost");
+        let amd_boost = self
+            .sysfs_root
+            .join("sys/devices/system/cpu/amd_pstate/cpb_boost");
         if amd_boost.exists() {
             if let Ok(c) = fs::read_to_string(amd_boost) {
                 return Ok(Some(c.trim() == "1"));
@@ -448,8 +457,14 @@ impl CpuProvider for LinuxCpuProvider {
         if let Some(domain) = self.rapl_paths.first() {
             let c0 = domain.join("constraint_0_power_limit_uw");
             let c1 = domain.join("constraint_1_power_limit_uw");
-            let pl1 = fs::read_to_string(c0).ok().and_then(|s| s.trim().parse::<u64>().ok()).map(|uw| (uw / 1_000_000) as u32);
-            let pl2 = fs::read_to_string(c1).ok().and_then(|s| s.trim().parse::<u64>().ok()).map(|uw| (uw / 1_000_000) as u32);
+            let pl1 = fs::read_to_string(c0)
+                .ok()
+                .and_then(|s| s.trim().parse::<u64>().ok())
+                .map(|uw| (uw / 1_000_000) as u32);
+            let pl2 = fs::read_to_string(c1)
+                .ok()
+                .and_then(|s| s.trim().parse::<u64>().ok())
+                .map(|uw| (uw / 1_000_000) as u32);
             if let (Some(p1), Some(p2)) = (pl1, pl2) {
                 return Ok(Some((p1, p2)));
             }
@@ -459,7 +474,9 @@ impl CpuProvider for LinuxCpuProvider {
 
     async fn get_e_cores_online(&self) -> HardwareResult<Option<bool>> {
         if let Some(&first_core) = self.e_cores.first() {
-            let path = self.sysfs_root.join(format!("sys/devices/system/cpu/cpu{first_core}/online"));
+            let path = self
+                .sysfs_root
+                .join(format!("sys/devices/system/cpu/cpu{first_core}/online"));
             if let Ok(c) = fs::read_to_string(path) {
                 return Ok(Some(c.trim() == "1"));
             }
@@ -477,7 +494,10 @@ pub fn parse_cpu_range(range_str: &str) -> Vec<u32> {
             continue;
         }
         if let Some((start_str, end_str)) = trimmed.split_once('-') {
-            if let (Ok(s), Ok(e)) = (start_str.trim().parse::<u32>(), end_str.trim().parse::<u32>()) {
+            if let (Ok(s), Ok(e)) = (
+                start_str.trim().parse::<u32>(),
+                end_str.trim().parse::<u32>(),
+            ) {
                 for c in s..=e {
                     cpus.push(c);
                 }

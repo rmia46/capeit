@@ -1,10 +1,10 @@
-use std::fs;
-use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU32, Ordering};
 use async_trait::async_trait;
 use nvml_wrapper::enum_wrappers::device::{Clock, TemperatureSensor};
 use nvml_wrapper::enums::device::GpuLockedClocksSetting;
 use nvml_wrapper::Nvml;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU32, Ordering};
 use tracing::debug;
 
 use capeit_core::error::{HardwareError, HardwareResult};
@@ -29,7 +29,10 @@ impl std::fmt::Debug for NvidiaGpuProvider {
             .field("pci_bus_id", &self.pci_bus_id)
             .field("has_nvml", &self.nvml.is_some())
             .field("name", &self.name)
-            .field("last_known_temp", &self.last_known_temp.load(Ordering::Relaxed))
+            .field(
+                "last_known_temp",
+                &self.last_known_temp.load(Ordering::Relaxed),
+            )
             .finish()
     }
 }
@@ -43,14 +46,16 @@ impl NvidiaGpuProvider {
     /// Probes for an NVIDIA GPU with an explicit sysfs root.
     pub fn probe_with_root(sysfs_root: impl AsRef<Path>) -> HardwareResult<Self> {
         let root = sysfs_root.as_ref().to_path_buf();
-        let bus_id = Self::find_nvidia_pci_bus(&root)
-            .unwrap_or_else(|| "0000:01:00.0".to_string());
+        let bus_id = Self::find_nvidia_pci_bus(&root).unwrap_or_else(|| "0000:01:00.0".to_string());
 
         Self::probe_with_bus_id_and_root(root, &bus_id)
     }
 
     /// Helper to look up NVML Device instance using PCI bus ID variants or fallback index 0.
-    fn get_device<'a>(&self, nvml: &'a Nvml) -> Result<nvml_wrapper::Device<'a>, nvml_wrapper::error::NvmlError> {
+    fn get_device<'a>(
+        &self,
+        nvml: &'a Nvml,
+    ) -> Result<nvml_wrapper::Device<'a>, nvml_wrapper::error::NvmlError> {
         let bus = self.pci_bus_id.as_str();
         if let Ok(dev) = nvml.device_by_pci_bus_id(bus) {
             return Ok(dev);
@@ -63,7 +68,10 @@ impl NvidiaGpuProvider {
     }
 
     /// Creates provider for a specific PCI bus ID and sysfs root.
-    pub fn probe_with_bus_id_and_root(sysfs_root: PathBuf, pci_bus_id: &str) -> HardwareResult<Self> {
+    pub fn probe_with_bus_id_and_root(
+        sysfs_root: PathBuf,
+        pci_bus_id: &str,
+    ) -> HardwareResult<Self> {
         let nvml = Nvml::init().ok();
         let mut name = "NVIDIA GeForce GPU".to_string();
 
@@ -83,7 +91,10 @@ impl NvidiaGpuProvider {
             }
         }
 
-        debug!("Initialized NvidiaGpuProvider for PCI {} (name: {})", pci_bus_id, name);
+        debug!(
+            "Initialized NvidiaGpuProvider for PCI {} (name: {})",
+            pci_bus_id, name
+        );
 
         Ok(Self {
             sysfs_root: provider.sysfs_root,
@@ -235,8 +246,14 @@ impl GpuProvider for NvidiaGpuProvider {
         self.last_known_temp.store(temp, Ordering::Relaxed);
 
         let clocks = device.clock_info(Clock::Graphics).unwrap_or(0);
-        let util = device.utilization_rates().map(|u| u.gpu as f32).unwrap_or(0.0);
-        let power_w = device.power_usage().map(|mw| mw as f32 / 1000.0).unwrap_or(0.0);
+        let util = device
+            .utilization_rates()
+            .map(|u| u.gpu as f32)
+            .unwrap_or(0.0);
+        let power_w = device
+            .power_usage()
+            .map(|mw| mw as f32 / 1000.0)
+            .unwrap_or(0.0);
         let mem = device.memory_info().ok();
 
         Ok(GpuTelemetry {
@@ -248,8 +265,14 @@ impl GpuProvider for NvidiaGpuProvider {
             clock_mhz: clocks,
             usage_pct: util,
             power_w,
-            vram_used_mb: mem.as_ref().map(|m| (m.used / (1024 * 1024)) as u32).unwrap_or(0),
-            vram_total_mb: mem.as_ref().map(|m| (m.total / (1024 * 1024)) as u32).unwrap_or(0),
+            vram_used_mb: mem
+                .as_ref()
+                .map(|m| (m.used / (1024 * 1024)) as u32)
+                .unwrap_or(0),
+            vram_total_mb: mem
+                .as_ref()
+                .map(|m| (m.total / (1024 * 1024)) as u32)
+                .unwrap_or(0),
         })
     }
 
@@ -301,14 +324,14 @@ impl GpuProvider for NvidiaGpuProvider {
             .map_err(|e| HardwareError::DriverError(e.to_string()))?;
 
         let target_mw = watts * 1000;
-        let constraints = device
-            .power_management_limit_constraints()
-            .map_err(|e| HardwareError::DriverError(format!("NVML power constraints error: {}", e)))?;
+        let constraints = device.power_management_limit_constraints().map_err(|e| {
+            HardwareError::DriverError(format!("NVML power constraints error: {}", e))
+        })?;
 
         let clamped = target_mw.clamp(constraints.min_limit, constraints.max_limit);
-        device
-            .set_power_management_limit(clamped)
-            .map_err(|e| HardwareError::DriverError(format!("NVML set power limit error: {}", e)))?;
+        device.set_power_management_limit(clamped).map_err(|e| {
+            HardwareError::DriverError(format!("NVML set power limit error: {}", e))
+        })?;
 
         Ok(())
     }

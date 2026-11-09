@@ -1,7 +1,7 @@
-use bytes::{Bytes, BytesMut};
-use tokio_util::codec::{Decoder, Encoder, LengthDelimitedCodec};
 use crate::error::IpcError;
 use crate::messages::{ClientMessage, DaemonMessage};
+use bytes::{Bytes, BytesMut};
+use tokio_util::codec::{Decoder, Encoder, LengthDelimitedCodec};
 
 /// 1 MB maximum payload ceiling to protect against unbounded memory allocation.
 pub const MAX_FRAME_LENGTH: usize = 1024 * 1024;
@@ -25,7 +25,11 @@ impl CapeitCodec {
     }
 
     /// Convenience method to encode a `DaemonMessage` without trait import.
-    pub fn encode_daemon(&mut self, item: DaemonMessage, dst: &mut BytesMut) -> Result<(), IpcError> {
+    pub fn encode_daemon(
+        &mut self,
+        item: DaemonMessage,
+        dst: &mut BytesMut,
+    ) -> Result<(), IpcError> {
         <Self as Encoder<DaemonMessage>>::encode(self, item, dst)
     }
 
@@ -57,7 +61,9 @@ impl Encoder<DaemonMessage> for CapeitCodec {
 
     fn encode(&mut self, item: DaemonMessage, dst: &mut BytesMut) -> Result<(), Self::Error> {
         let json = serde_json::to_vec(&item).map_err(IpcError::Serialization)?;
-        self.inner.encode(Bytes::from(json), dst).map_err(IpcError::Io)
+        self.inner
+            .encode(Bytes::from(json), dst)
+            .map_err(IpcError::Io)
     }
 }
 
@@ -66,7 +72,9 @@ impl Encoder<ClientMessage> for CapeitCodec {
 
     fn encode(&mut self, item: ClientMessage, dst: &mut BytesMut) -> Result<(), Self::Error> {
         let json = serde_json::to_vec(&item).map_err(IpcError::Serialization)?;
-        self.inner.encode(Bytes::from(json), dst).map_err(IpcError::Io)
+        self.inner
+            .encode(Bytes::from(json), dst)
+            .map_err(IpcError::Io)
     }
 }
 
@@ -101,7 +109,11 @@ impl CapeitClientCodec {
     }
 
     /// Convenience method to encode a `ClientMessage` without trait import.
-    pub fn encode_client(&mut self, item: ClientMessage, dst: &mut BytesMut) -> Result<(), IpcError> {
+    pub fn encode_client(
+        &mut self,
+        item: ClientMessage,
+        dst: &mut BytesMut,
+    ) -> Result<(), IpcError> {
         <Self as Encoder<ClientMessage>>::encode(self, item, dst)
     }
 
@@ -122,7 +134,9 @@ impl Encoder<ClientMessage> for CapeitClientCodec {
 
     fn encode(&mut self, item: ClientMessage, dst: &mut BytesMut) -> Result<(), Self::Error> {
         let json = serde_json::to_vec(&item).map_err(IpcError::Serialization)?;
-        self.inner.encode(Bytes::from(json), dst).map_err(IpcError::Io)
+        self.inner
+            .encode(Bytes::from(json), dst)
+            .map_err(IpcError::Io)
     }
 }
 

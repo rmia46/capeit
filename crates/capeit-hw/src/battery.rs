@@ -1,11 +1,11 @@
+use async_trait::async_trait;
 use std::fs;
 use std::path::{Path, PathBuf};
-use async_trait::async_trait;
 use tracing::debug;
 
 use capeit_core::error::{HardwareError, HardwareResult};
 use capeit_core::provider::{
-    AccessMode, Capability, CapabilityKind, BatteryProvider, HardwareProvider, ProviderDescriptor,
+    AccessMode, BatteryProvider, Capability, CapabilityKind, HardwareProvider, ProviderDescriptor,
 };
 use capeit_core::telemetry::BatteryTelemetry;
 
@@ -149,7 +149,11 @@ impl BatteryProvider for LinuxBatteryProvider {
 
         // Instantaneous power draw: power_now (uW) or voltage_now (uV) * current_now (uA)
         let power_w = if let Ok(s) = fs::read_to_string(bat.join("power_now")) {
-            s.trim().parse::<f32>().ok().map(|uw| uw / 1_000_000.0).unwrap_or(0.0)
+            s.trim()
+                .parse::<f32>()
+                .ok()
+                .map(|uw| uw / 1_000_000.0)
+                .unwrap_or(0.0)
         } else if let (Ok(v_str), Ok(i_str)) = (
             fs::read_to_string(bat.join("voltage_now")),
             fs::read_to_string(bat.join("current_now")),

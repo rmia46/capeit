@@ -1,8 +1,10 @@
+use crate::error::HardwareResult;
+use crate::telemetry::{
+    BatteryTelemetry, FanDevice, GpuTelemetry, PlatformProfileInfo, SensorReading,
+};
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 use std::fmt::Debug;
-use crate::error::HardwareResult;
-use crate::telemetry::{BatteryTelemetry, FanDevice, GpuTelemetry, PlatformProfileInfo, SensorReading};
 
 /// Specific hardware control or sensor capability types recognized by CapeIt.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -58,7 +60,11 @@ pub struct ProviderDescriptor {
 }
 
 impl ProviderDescriptor {
-    pub fn new(id: impl Into<String>, name: impl Into<String>, capabilities: Vec<Capability>) -> Self {
+    pub fn new(
+        id: impl Into<String>,
+        name: impl Into<String>,
+        capabilities: Vec<Capability>,
+    ) -> Self {
         Self {
             id: id.into(),
             name: name.into(),

@@ -28,7 +28,8 @@ async fn test_battery_provider_virtual_mock() {
     fs::write(bat_dir.join("charge_control_end_threshold"), "80\n").unwrap();
 
     // 3. Probe provider
-    let provider = LinuxBatteryProvider::probe_with_root(root).expect("Battery probe should succeed");
+    let provider =
+        LinuxBatteryProvider::probe_with_root(root).expect("Battery probe should succeed");
     assert!(provider.probe().await.unwrap());
     assert_eq!(provider.ac_paths().len(), 1);
     assert!(provider.bat_path().is_some());
@@ -59,21 +60,27 @@ async fn test_battery_provider_virtual_mock() {
     // 6. Test charge threshold writing & clamping
     provider.set_charge_threshold(60).await.unwrap();
     assert_eq!(
-        fs::read_to_string(bat_dir.join("charge_control_end_threshold")).unwrap().trim(),
+        fs::read_to_string(bat_dir.join("charge_control_end_threshold"))
+            .unwrap()
+            .trim(),
         "60"
     );
 
     // Clamps below 20 up to 20
     provider.set_charge_threshold(10).await.unwrap();
     assert_eq!(
-        fs::read_to_string(bat_dir.join("charge_control_end_threshold")).unwrap().trim(),
+        fs::read_to_string(bat_dir.join("charge_control_end_threshold"))
+            .unwrap()
+            .trim(),
         "20"
     );
 
     // Clamps above 100 down to 100
     provider.set_charge_threshold(120).await.unwrap();
     assert_eq!(
-        fs::read_to_string(bat_dir.join("charge_control_end_threshold")).unwrap().trim(),
+        fs::read_to_string(bat_dir.join("charge_control_end_threshold"))
+            .unwrap()
+            .trim(),
         "100"
     );
 }

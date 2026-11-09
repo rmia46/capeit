@@ -1,9 +1,9 @@
+use nix::unistd::{Gid, Group, Uid, User};
+use serde::{Deserialize, Serialize};
 use std::fs;
 use std::os::unix::fs::MetadataExt;
 use std::path::Path;
 use std::process::Command as StdCommand;
-use nix::unistd::{Gid, Group, Uid, User};
-use serde::{Deserialize, Serialize};
 
 use crate::client::CapeitClient;
 use crate::error::CliError;
@@ -106,7 +106,11 @@ pub async fn run(client: &CapeitClient, json: bool) -> Result<String, CliError> 
                 .unwrap_or_else(|| meta.gid().to_string());
             (mode, owner_name, group_name)
         } else {
-            ("Unknown".to_string(), "Unknown".to_string(), "Unknown".to_string())
+            (
+                "Unknown".to_string(),
+                "Unknown".to_string(),
+                "Unknown".to_string(),
+            )
         }
     } else {
         ("N/A".to_string(), "N/A".to_string(), "N/A".to_string())
@@ -148,7 +152,9 @@ pub async fn run(client: &CapeitClient, json: bool) -> Result<String, CliError> 
     let platform_path = Path::new("/sys/firmware/acpi/platform_profile");
     let platform_profile_available = platform_path.exists();
     let platform_profile_current = if platform_profile_available {
-        fs::read_to_string(platform_path).ok().map(|s| s.trim().to_string())
+        fs::read_to_string(platform_path)
+            .ok()
+            .map(|s| s.trim().to_string())
     } else {
         None
     };

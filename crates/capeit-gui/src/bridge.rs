@@ -1,15 +1,13 @@
-use std::path::{Path, PathBuf};
 use anyhow::{Context, Result};
 use futures::{SinkExt, StreamExt};
+use std::path::{Path, PathBuf};
 use tokio::net::UnixStream;
 use tokio_util::codec::Framed;
 
 use capeit_core::profile::ProfileSet;
 use capeit_core::provider::Capability;
 use capeit_proto::codec::CapeitClientCodec;
-use capeit_proto::messages::{
-    ClientMessage, Command, CommandOutput, DaemonMessage,
-};
+use capeit_proto::messages::{ClientMessage, Command, CommandOutput, DaemonMessage};
 
 pub const DEFAULT_SOCKET_PATH: &str = "/run/capeit/capeit.sock";
 
@@ -22,9 +20,12 @@ pub fn get_socket_path() -> PathBuf {
 
 /// Connects to the daemon socket and returns a length-delimited framed stream.
 pub async fn connect_daemon(socket_path: &Path) -> Result<Framed<UnixStream, CapeitClientCodec>> {
-    let stream = UnixStream::connect(socket_path)
-        .await
-        .with_context(|| format!("Failed to connect to daemon socket at {}", socket_path.display()))?;
+    let stream = UnixStream::connect(socket_path).await.with_context(|| {
+        format!(
+            "Failed to connect to daemon socket at {}",
+            socket_path.display()
+        )
+    })?;
     Ok(Framed::new(stream, CapeitClientCodec::new()))
 }
 
@@ -39,8 +40,13 @@ pub async fn fetch_capabilities(
         .context("Failed to send GetCapabilities request")?;
 
     match client.next().await {
-        Some(Ok(DaemonMessage::Response { result: Ok(CommandOutput::Capabilities(caps)), .. })) => Ok(caps),
-        Some(Ok(DaemonMessage::Response { result: Err(e), .. })) => anyhow::bail!("Daemon error: {e}"),
+        Some(Ok(DaemonMessage::Response {
+            result: Ok(CommandOutput::Capabilities(caps)),
+            ..
+        })) => Ok(caps),
+        Some(Ok(DaemonMessage::Response { result: Err(e), .. })) => {
+            anyhow::bail!("Daemon error: {e}")
+        }
         Some(Ok(other)) => anyhow::bail!("Unexpected response to GetCapabilities: {other:?}"),
         Some(Err(e)) => anyhow::bail!("IPC framing error: {e}"),
         None => anyhow::bail!("Daemon disconnected while awaiting capabilities"),
@@ -58,8 +64,13 @@ pub async fn fetch_profiles(
         .context("Failed to send GetProfiles request")?;
 
     match client.next().await {
-        Some(Ok(DaemonMessage::Response { result: Ok(CommandOutput::Profiles(profiles)), .. })) => Ok(profiles),
-        Some(Ok(DaemonMessage::Response { result: Err(e), .. })) => anyhow::bail!("Daemon error: {e}"),
+        Some(Ok(DaemonMessage::Response {
+            result: Ok(CommandOutput::Profiles(profiles)),
+            ..
+        })) => Ok(profiles),
+        Some(Ok(DaemonMessage::Response { result: Err(e), .. })) => {
+            anyhow::bail!("Daemon error: {e}")
+        }
         Some(Ok(other)) => anyhow::bail!("Unexpected response to GetProfiles: {other:?}"),
         Some(Err(e)) => anyhow::bail!("IPC framing error: {e}"),
         None => anyhow::bail!("Daemon disconnected while awaiting profiles"),
@@ -82,7 +93,9 @@ pub async fn subscribe_telemetry(
 
     match client.next().await {
         Some(Ok(DaemonMessage::Response { result: Ok(_), .. })) => Ok(()),
-        Some(Ok(DaemonMessage::Response { result: Err(e), .. })) => anyhow::bail!("Subscription rejected: {e}"),
+        Some(Ok(DaemonMessage::Response { result: Err(e), .. })) => {
+            anyhow::bail!("Subscription rejected: {e}")
+        }
         Some(Ok(other)) => anyhow::bail!("Unexpected response to subscription: {other:?}"),
         Some(Err(e)) => anyhow::bail!("IPC framing error: {e}"),
         None => anyhow::bail!("Daemon disconnected while subscribing to telemetry"),

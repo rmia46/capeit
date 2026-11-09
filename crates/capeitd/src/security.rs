@@ -1,6 +1,6 @@
-use tokio::net::UnixStream;
 use nix::sys::socket::{getsockopt, sockopt::PeerCredentials};
 use nix::unistd::{Gid, Group, Uid, User};
+use tokio::net::UnixStream;
 
 /// Caller credentials extracted from the kernel via `SO_PEERCRED`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -35,7 +35,8 @@ impl PeerIdentity {
             // Also check supplementary groups for the user
             if let Ok(Some(user)) = User::from_uid(Uid::from_raw(self.uid)) {
                 if let Ok(c_name) = std::ffi::CString::new(user.name) {
-                    if let Ok(groups) = nix::unistd::getgrouplist(&c_name, Gid::from_raw(self.gid)) {
+                    if let Ok(groups) = nix::unistd::getgrouplist(&c_name, Gid::from_raw(self.gid))
+                    {
                         if groups.contains(&group.gid) {
                             return true;
                         }
@@ -115,7 +116,11 @@ mod tests {
         let res = peer.check_tier2_mutation("nonexistent_group_xyz");
         assert!(res.is_err());
         match res.unwrap_err() {
-            SecurityError::UnauthorizedMutation { uid, gid, required_group } => {
+            SecurityError::UnauthorizedMutation {
+                uid,
+                gid,
+                required_group,
+            } => {
                 assert_eq!(uid, 99999);
                 assert_eq!(gid, 99999);
                 assert_eq!(required_group, "nonexistent_group_xyz");

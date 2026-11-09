@@ -40,7 +40,8 @@ async fn test_thermal_provider_virtual_mock() {
     fs::write(hwmon1.join("fan2_input"), "2250\n").unwrap();
 
     // 3. Probe provider
-    let provider = LinuxThermalProvider::probe_with_root(root).expect("Thermal probe should succeed");
+    let provider =
+        LinuxThermalProvider::probe_with_root(root).expect("Thermal probe should succeed");
     assert!(provider.probe().await.unwrap());
     assert_eq!(provider.sensors().len(), 2);
     assert_eq!(provider.fans().len(), 2);
@@ -52,16 +53,24 @@ async fn test_thermal_provider_virtual_mock() {
     let pp = provider.get_platform_profile().await.unwrap();
     assert!(pp.supported);
     assert_eq!(pp.current, "balanced");
-    assert_eq!(pp.available, vec!["low-power", "quiet", "balanced", "performance"]);
+    assert_eq!(
+        pp.available,
+        vec!["low-power", "quiet", "balanced", "performance"]
+    );
 
     provider.set_platform_profile("performance").await.unwrap();
     assert_eq!(
-        fs::read_to_string(acpi_dir.join("platform_profile")).unwrap().trim(),
+        fs::read_to_string(acpi_dir.join("platform_profile"))
+            .unwrap()
+            .trim(),
         "performance"
     );
 
     // Rejection of invalid profile string
-    assert!(provider.set_platform_profile("overclock-max").await.is_err());
+    assert!(provider
+        .set_platform_profile("overclock-max")
+        .await
+        .is_err());
 
     // 5. Test sensor readings & critical threshold flag
     let readings = provider.get_sensor_readings().await.unwrap();
@@ -88,10 +97,17 @@ async fn test_thermal_live_host_readonly() {
     if let Ok(thermal) = LinuxThermalProvider::probe() {
         println!("Live Thermal Descriptor: {:?}", thermal.descriptor());
         let pp = thermal.get_platform_profile().await.unwrap();
-        println!("Live Platform Profile: current='{}', available={:?}", pp.current, pp.available);
+        println!(
+            "Live Platform Profile: current='{}', available={:?}",
+            pp.current, pp.available
+        );
 
         let readings = thermal.get_sensor_readings().await.unwrap();
-        println!("Live Sensors (count: {}): {:?}", readings.len(), &readings[..readings.len().min(5)]);
+        println!(
+            "Live Sensors (count: {}): {:?}",
+            readings.len(),
+            &readings[..readings.len().min(5)]
+        );
 
         let fans = thermal.get_fan_devices().await.unwrap();
         println!("Live Fans: {:?}", fans);

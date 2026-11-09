@@ -1,8 +1,8 @@
-use futures::StreamExt;
-use capeit_proto::messages::DaemonMessage;
 use crate::client::CapeitClient;
 use crate::commands::status::format_status_snapshot;
 use crate::error::CliError;
+use capeit_proto::messages::DaemonMessage;
+use futures::StreamExt;
 
 pub async fn run(
     client: &CapeitClient,

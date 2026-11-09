@@ -1,6 +1,6 @@
+use async_trait::async_trait;
 use std::fs;
 use std::path::{Path, PathBuf};
-use async_trait::async_trait;
 use tracing::debug;
 
 use capeit_core::error::{HardwareError, HardwareResult};
@@ -77,7 +77,10 @@ impl AmdGpuProvider {
             }
         }
 
-        debug!("Discovered AMD GPU at {:?} (pci: {:?})", card_path, pci_bus_id);
+        debug!(
+            "Discovered AMD GPU at {:?} (pci: {:?})",
+            card_path, pci_bus_id
+        );
 
         Ok(Self {
             sysfs_root: root,
@@ -101,15 +104,17 @@ impl AmdGpuProvider {
 #[async_trait]
 impl HardwareProvider for AmdGpuProvider {
     fn descriptor(&self) -> ProviderDescriptor {
-        let mut caps = vec![
-            Capability::new(
-                CapabilityKind::GpuPowerLimit,
-                AccessMode::ReadWrite,
-                "AMD package power limit (power1_cap)",
-            ),
-        ];
+        let mut caps = vec![Capability::new(
+            CapabilityKind::GpuPowerLimit,
+            AccessMode::ReadWrite,
+            "AMD package power limit (power1_cap)",
+        )];
 
-        if self.device_path.join("power_dpm_force_performance_level").exists() {
+        if self
+            .device_path
+            .join("power_dpm_force_performance_level")
+            .exists()
+        {
             caps.push(Capability::new(
                 CapabilityKind::GpuCoreClockLock,
                 AccessMode::ReadWrite,
@@ -129,7 +134,9 @@ impl HardwareProvider for AmdGpuProvider {
 impl GpuProvider for AmdGpuProvider {
     fn is_suspended(&self) -> bool {
         if let Some(ref bus) = self.pci_bus_id {
-            let path = self.sysfs_root.join(format!("sys/bus/pci/devices/{}/power/runtime_status", bus));
+            let path = self
+                .sysfs_root
+                .join(format!("sys/bus/pci/devices/{}/power/runtime_status", bus));
             if let Ok(status) = fs::read_to_string(path) {
                 return status.trim() == "suspended";
             }
@@ -242,9 +249,10 @@ impl GpuProvider for AmdGpuProvider {
     }
 
     async fn set_power_limit_watts(&self, watts: u32) -> HardwareResult<()> {
-        let hwmon = self.hwmon_path.as_ref().ok_or_else(|| {
-            HardwareError::UnsupportedCapability(CapabilityKind::GpuPowerLimit)
-        })?;
+        let hwmon = self
+            .hwmon_path
+            .as_ref()
+            .ok_or_else(|| HardwareError::UnsupportedCapability(CapabilityKind::GpuPowerLimit))?;
 
         let cap_file = hwmon.join("power1_cap");
         if !cap_file.exists() {

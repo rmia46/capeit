@@ -123,7 +123,9 @@ impl ProfileSet {
             "balanced".to_string(),
             PowerProfile {
                 name: "balanced".to_string(),
-                description: "Standard daily computing balance between responsiveness and efficiency".to_string(),
+                description:
+                    "Standard daily computing balance between responsiveness and efficiency"
+                        .to_string(),
                 is_system_default: true,
                 cpu: CpuProfileConfig {
                     max_frequency_mhz: Some(2400),
@@ -175,7 +177,9 @@ impl ProfileSet {
             "gaming".to_string(),
             PowerProfile {
                 name: "gaming".to_string(),
-                description: "High sustained frame rates with locked GPU clock to eliminate stutter".to_string(),
+                description:
+                    "High sustained frame rates with locked GPU clock to eliminate stutter"
+                        .to_string(),
                 is_system_default: true,
                 cpu: CpuProfileConfig {
                     max_frequency_mhz: Some(3200),
@@ -201,7 +205,8 @@ impl ProfileSet {
             "performance".to_string(),
             PowerProfile {
                 name: "performance".to_string(),
-                description: "Unconstrained hardware headroom with maximum cooling capability".to_string(),
+                description: "Unconstrained hardware headroom with maximum cooling capability"
+                    .to_string(),
                 is_system_default: true,
                 cpu: CpuProfileConfig {
                     max_frequency_mhz: None,

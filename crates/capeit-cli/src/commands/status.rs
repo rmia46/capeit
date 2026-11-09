@@ -1,7 +1,7 @@
-use capeit_core::telemetry::TelemetrySnapshot;
-use capeit_proto::messages::{Command, CommandOutput};
 use crate::client::CapeitClient;
 use crate::error::CliError;
+use capeit_core::telemetry::TelemetrySnapshot;
+use capeit_proto::messages::{Command, CommandOutput};
 
 pub async fn run(client: &CapeitClient, json: bool) -> Result<String, CliError> {
     let output = client.send_command(Command::GetTelemetry).await?;
@@ -74,7 +74,7 @@ pub fn format_status_snapshot(s: &TelemetrySnapshot) -> String {
     }
 
     format!(
-r#"CAPEIT HARDWARE STATUS [{power_status}]
+        r#"CAPEIT HARDWARE STATUS [{power_status}]
 Active Profile: {active_prof} | Platform Mode: {plat_prof} | System Health: {health_status}
 
 CPU: {cpu_name}
@@ -96,18 +96,38 @@ BATTERY:
   Power Draw:    {bat_pwr:.1} W
   Health:        {bat_health:.1}%"#,
         power_status = power_status,
-        active_prof = if s.active_profile.is_empty() { "default" } else { &s.active_profile },
-        plat_prof = if s.platform_profile.is_empty() { "unknown" } else { &s.platform_profile },
+        active_prof = if s.active_profile.is_empty() {
+            "default"
+        } else {
+            &s.active_profile
+        },
+        plat_prof = if s.platform_profile.is_empty() {
+            "unknown"
+        } else {
+            &s.platform_profile
+        },
         health_status = health_status,
-        cpu_name = if s.cpu_name.is_empty() { "Unknown CPU" } else { &s.cpu_name },
+        cpu_name = if s.cpu_name.is_empty() {
+            "Unknown CPU"
+        } else {
+            &s.cpu_name
+        },
         cpu_pwr = s.cpu_package_power_w,
         cpu_temp = s.cpu_package_temp_c,
         cpu_usage = s.cpu_usage_pct,
-        cpu_epp = if s.cpu_epp.is_empty() { "default" } else { &s.cpu_epp },
+        cpu_epp = if s.cpu_epp.is_empty() {
+            "default"
+        } else {
+            &s.cpu_epp
+        },
         turbo_str = turbo_str,
         avg_freq = avg_freq,
         core_count = s.cpu_frequencies_mhz.len(),
-        gpu_name = if s.gpu_name.is_empty() { "Generic GPU" } else { &s.gpu_name },
+        gpu_name = if s.gpu_name.is_empty() {
+            "Generic GPU"
+        } else {
+            &s.gpu_name
+        },
         gpu_state = gpu_state,
         gpu_pwr = s.gpu_power_w,
         gpu_temp = s.gpu_temp_c,

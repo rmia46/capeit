@@ -23,14 +23,20 @@ fn test_standard_profiles() {
     assert_eq!(powersave.cpu.epp.as_deref(), Some("power"));
     assert_eq!(powersave.cpu.pl1_watts, Some(25));
     assert_eq!(powersave.gpu.locked_clock_mhz, Some(210));
-    assert_eq!(powersave.thermal.platform_profile.as_deref(), Some("low-power"));
+    assert_eq!(
+        powersave.thermal.platform_profile.as_deref(),
+        Some("low-power")
+    );
 
     // Check gaming settings
     let gaming = set.get("gaming").unwrap();
     assert_eq!(gaming.cpu.max_frequency_mhz, Some(3200));
     assert_eq!(gaming.cpu.epp.as_deref(), Some("performance"));
     assert_eq!(gaming.gpu.locked_clock_mhz, Some(1905));
-    assert_eq!(gaming.thermal.platform_profile.as_deref(), Some("balanced-performance"));
+    assert_eq!(
+        gaming.thermal.platform_profile.as_deref(),
+        Some("balanced-performance")
+    );
 }
 
 #[test]

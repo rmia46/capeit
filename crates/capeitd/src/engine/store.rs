@@ -1,7 +1,7 @@
+use capeit_core::profile::ProfileSet;
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use capeit_core::profile::ProfileSet;
 use tracing::{debug, info, warn};
 
 pub const DEFAULT_PROFILES_PATH: &str = "/etc/capeit/profiles.toml";
@@ -50,7 +50,10 @@ impl ProfileStore {
             }
         }
 
-        info!("Profile file {:?} does not exist; initializing standard baseline profiles", self.path);
+        info!(
+            "Profile file {:?} does not exist; initializing standard baseline profiles",
+            self.path
+        );
         let standard = ProfileSet::standard_profiles();
         self.save(&standard)?;
         Ok(standard)

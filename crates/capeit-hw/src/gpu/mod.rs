@@ -1,21 +1,19 @@
-pub mod nvidia;
 pub mod amd;
 pub mod intel;
+pub mod nvidia;
 
+use async_trait::async_trait;
 use std::fs;
 use std::path::Path;
 use std::sync::Arc;
-use async_trait::async_trait;
 use tracing::info;
 
-pub use nvidia::NvidiaGpuProvider;
 pub use amd::AmdGpuProvider;
 pub use intel::IntelGpuProvider;
+pub use nvidia::NvidiaGpuProvider;
 
 use capeit_core::error::{HardwareError, HardwareResult};
-use capeit_core::provider::{
-    GpuProvider, HardwareProvider, ProviderDescriptor,
-};
+use capeit_core::provider::{GpuProvider, HardwareProvider, ProviderDescriptor};
 use capeit_core::telemetry::GpuTelemetry;
 
 /// Helper function to perform a non-waking check of PCI runtime status.
@@ -23,8 +21,18 @@ pub fn check_pci_runtime_status(sysfs_root: &Path, pci_bus_id: &str) -> bool {
     let pci_dir = sysfs_root.join("sys/bus/pci/devices");
     let candidates = [
         pci_dir.join(pci_bus_id).join("power/runtime_status"),
-        pci_dir.join(format!("0000:{}", pci_bus_id.trim_start_matches("00000000:"))).join("power/runtime_status"),
-        pci_dir.join(format!("00000000:{}", pci_bus_id.trim_start_matches("0000:"))).join("power/runtime_status"),
+        pci_dir
+            .join(format!(
+                "0000:{}",
+                pci_bus_id.trim_start_matches("00000000:")
+            ))
+            .join("power/runtime_status"),
+        pci_dir
+            .join(format!(
+                "00000000:{}",
+                pci_bus_id.trim_start_matches("0000:")
+            ))
+            .join("power/runtime_status"),
     ];
 
     for path in candidates {
@@ -87,8 +95,14 @@ impl CompositeGpuProvider {
         }
 
         match (dgpu, igpu) {
-            (Some(d), i) => Ok(Self { primary: d, secondary: i }),
-            (None, Some(i)) => Ok(Self { primary: i, secondary: None }),
+            (Some(d), i) => Ok(Self {
+                primary: d,
+                secondary: i,
+            }),
+            (None, Some(i)) => Ok(Self {
+                primary: i,
+                secondary: None,
+            }),
             (None, None) => Err(HardwareError::NotFound("No compatible GPU detected".into())),
         }
     }

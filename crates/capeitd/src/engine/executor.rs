@@ -41,7 +41,10 @@ impl ProfileExecutor {
     /// If any actuation step fails, the rollback stack is executed in reverse order (LIFO)
     /// to revert the system back to its prior stable state.
     pub async fn apply_profile_transactional(&self, profile: &PowerProfile) -> HardwareResult<()> {
-        info!("Beginning transactional profile application for '{}'", profile.name);
+        info!(
+            "Beginning transactional profile application for '{}'",
+            profile.name
+        );
         let mut rollback_stack: Vec<RollbackOp> = Vec::new();
 
         // Helper macro to handle actuation failures and execute rollback stack in reverse order
@@ -141,7 +144,10 @@ impl ProfileExecutor {
             if let Some(cpu) = &self.registry.cpu {
                 let prior_epp = cpu.get_energy_performance_preference().await.ok();
                 debug!("Setting CPU EPP to '{target_epp}' (prior: {prior_epp:?})");
-                check_step!(cpu.set_energy_performance_preference(target_epp).await, "CPU EPP");
+                check_step!(
+                    cpu.set_energy_performance_preference(target_epp).await,
+                    "CPU EPP"
+                );
 
                 if let Some(prior) = prior_epp {
                     if prior != "unsupported" {
@@ -149,7 +155,9 @@ impl ProfileExecutor {
                         rollback_stack.push(Box::new(move || {
                             Box::pin(async move {
                                 debug!("Rollback: restoring CPU EPP to '{prior}'");
-                                if let Err(e) = cpu_clone.set_energy_performance_preference(&prior).await {
+                                if let Err(e) =
+                                    cpu_clone.set_energy_performance_preference(&prior).await
+                                {
                                     warn!("Rollback failed restoring CPU EPP: {e}");
                                 }
                             })
@@ -191,7 +199,10 @@ impl ProfileExecutor {
                 let pl2 = profile.cpu.pl2_watts.unwrap_or(pl1);
                 let prior_rapl = cpu.get_power_limits_watts().await.ok().flatten();
                 debug!("Setting CPU RAPL power limits to PL1={pl1}W, PL2={pl2}W (prior: {prior_rapl:?})");
-                check_step!(cpu.set_power_limits_watts(pl1, pl2).await, "CPU RAPL power limits");
+                check_step!(
+                    cpu.set_power_limits_watts(pl1, pl2).await,
+                    "CPU RAPL power limits"
+                );
 
                 if let Some((prior_pl1, prior_pl2)) = prior_rapl {
                     let cpu_clone = cpu.clone();
@@ -214,7 +225,10 @@ impl ProfileExecutor {
             if let Some(cpu) = &self.registry.cpu {
                 let prior_ecores = cpu.get_e_cores_online().await.ok().flatten();
                 debug!("Setting CPU E-cores online to {target_ecores} (prior: {prior_ecores:?})");
-                check_step!(cpu.set_e_cores_online(target_ecores).await, "CPU E-cores hotplug");
+                check_step!(
+                    cpu.set_e_cores_online(target_ecores).await,
+                    "CPU E-cores hotplug"
+                );
 
                 if let Some(prior) = prior_ecores {
                     let cpu_clone = cpu.clone();
@@ -237,7 +251,10 @@ impl ProfileExecutor {
             if let Some(thermal) = &self.registry.thermal {
                 let prior_pp = thermal.get_platform_profile().await.ok().map(|p| p.current);
                 debug!("Setting thermal platform profile to '{target_pp}' (prior: {prior_pp:?})");
-                check_step!(thermal.set_platform_profile(target_pp).await, "Thermal platform profile");
+                check_step!(
+                    thermal.set_platform_profile(target_pp).await,
+                    "Thermal platform profile"
+                );
 
                 if let Some(prior) = prior_pp {
                     if !prior.is_empty() {
@@ -261,7 +278,10 @@ impl ProfileExecutor {
         if let Some(gpu) = &self.registry.gpu {
             if let Some(target_clock) = profile.gpu.locked_clock_mhz {
                 debug!("Locking GPU clocks to {target_clock} MHz");
-                check_step!(gpu.lock_core_clocks(target_clock, target_clock).await, "GPU clock lock");
+                check_step!(
+                    gpu.lock_core_clocks(target_clock, target_clock).await,
+                    "GPU clock lock"
+                );
 
                 let gpu_clone = gpu.clone();
                 rollback_stack.push(Box::new(move || {
@@ -282,7 +302,10 @@ impl ProfileExecutor {
             if let Some(target_tgp) = profile.gpu.power_limit_watts {
                 let prior_tgp = gpu.get_power_limit_watts().await.ok().flatten();
                 debug!("Setting GPU power limit to {target_tgp}W (prior: {prior_tgp:?})");
-                check_step!(gpu.set_power_limit_watts(target_tgp).await, "GPU power limit");
+                check_step!(
+                    gpu.set_power_limit_watts(target_tgp).await,
+                    "GPU power limit"
+                );
 
                 if let Some(prior) = prior_tgp {
                     let gpu_clone = gpu.clone();
@@ -300,7 +323,10 @@ impl ProfileExecutor {
 
         // All steps succeeded! Discard rollback stack and commit transaction.
         rollback_stack.clear();
-        info!("Successfully committed profile transaction for '{}'", profile.name);
+        info!(
+            "Successfully committed profile transaction for '{}'",
+            profile.name
+        );
         Ok(())
     }
 }

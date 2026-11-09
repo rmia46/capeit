@@ -2,9 +2,9 @@ use clap::Subcommand;
 use comfy_table::{presets::UTF8_FULL, Attribute, Cell, Color, Table};
 use serde_json::json;
 
-use capeit_proto::messages::{Command, CommandOutput};
 use crate::client::CapeitClient;
 use crate::error::CliError;
+use capeit_proto::messages::{Command, CommandOutput};
 
 #[derive(Subcommand, Debug, Clone)]
 pub enum ThermalCommand {
@@ -55,20 +55,22 @@ async fn thermal_status(client: &CapeitClient, json: bool) -> Result<String, Cli
     }
 
     let mut table = Table::new();
-    table
-        .load_preset(UTF8_FULL)
-        .set_header(vec![
-            Cell::new("Thermal Zone / Device")
-                .add_attribute(Attribute::Bold)
-                .fg(Color::Cyan),
-            Cell::new("Telemetry")
-                .add_attribute(Attribute::Bold)
-                .fg(Color::Cyan),
-        ]);
+    table.load_preset(UTF8_FULL).set_header(vec![
+        Cell::new("Thermal Zone / Device")
+            .add_attribute(Attribute::Bold)
+            .fg(Color::Cyan),
+        Cell::new("Telemetry")
+            .add_attribute(Attribute::Bold)
+            .fg(Color::Cyan),
+    ]);
 
     table.add_row(vec![
         Cell::new("ACPI Platform Profile"),
-        Cell::new(if s.platform_profile.is_empty() { "Unknown" } else { &s.platform_profile }),
+        Cell::new(if s.platform_profile.is_empty() {
+            "Unknown"
+        } else {
+            &s.platform_profile
+        }),
     ]);
     table.add_row(vec![
         Cell::new("CPU Package Sensor"),

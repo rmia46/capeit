@@ -261,15 +261,23 @@ impl PowerSupplyMonitor {
         };
 
         if auto_switch {
-            info!("Automated power switching enabled: switching to profile '{target_profile_name}'");
-            match self.executor.apply_profile(&target_profile_name, &profile_set).await {
+            info!(
+                "Automated power switching enabled: switching to profile '{target_profile_name}'"
+            );
+            match self
+                .executor
+                .apply_profile(&target_profile_name, &profile_set)
+                .await
+            {
                 Ok(()) => {
                     let mut active_lock = self.active_profile.write().await;
                     *active_lock = target_profile_name.clone();
                     info!("Successfully enforced power profile '{target_profile_name}'");
                 }
                 Err(err) => {
-                    error!("Failed to apply automated power profile '{target_profile_name}': {err}");
+                    error!(
+                        "Failed to apply automated power profile '{target_profile_name}': {err}"
+                    );
                 }
             }
         }

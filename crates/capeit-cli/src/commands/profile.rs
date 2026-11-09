@@ -2,13 +2,13 @@ use clap::{Args, Subcommand};
 use comfy_table::{presets::UTF8_FULL, Attribute, Cell, Color, Table};
 use serde_json::json;
 
+use crate::client::CapeitClient;
+use crate::error::CliError;
 use capeit_core::profile::{
     CpuProfileConfig, GpuProfileConfig, PowerProfile, ProfileSet, ThermalProfileConfig,
 };
 use capeit_core::safety::{SafeCpuClock, SafeWatts};
 use capeit_proto::messages::{Command, CommandOutput};
-use crate::client::CapeitClient;
-use crate::error::CliError;
 
 #[derive(Subcommand, Debug, Clone)]
 pub enum ProfileCommand {
@@ -134,37 +134,35 @@ async fn list_profiles(client: &CapeitClient, json: bool) -> Result<String, CliE
     }
 
     let mut table = Table::new();
-    table
-        .load_preset(UTF8_FULL)
-        .set_header(vec![
-            Cell::new("Profile")
-                .add_attribute(Attribute::Bold)
-                .fg(Color::Cyan),
-            Cell::new("Active")
-                .add_attribute(Attribute::Bold)
-                .fg(Color::Cyan),
-            Cell::new("Governor")
-                .add_attribute(Attribute::Bold)
-                .fg(Color::Cyan),
-            Cell::new("EPP")
-                .add_attribute(Attribute::Bold)
-                .fg(Color::Cyan),
-            Cell::new("Turbo")
-                .add_attribute(Attribute::Bold)
-                .fg(Color::Cyan),
-            Cell::new("CPU Max")
-                .add_attribute(Attribute::Bold)
-                .fg(Color::Cyan),
-            Cell::new("PL1 / PL2")
-                .add_attribute(Attribute::Bold)
-                .fg(Color::Cyan),
-            Cell::new("GPU Clock")
-                .add_attribute(Attribute::Bold)
-                .fg(Color::Cyan),
-            Cell::new("Platform")
-                .add_attribute(Attribute::Bold)
-                .fg(Color::Cyan),
-        ]);
+    table.load_preset(UTF8_FULL).set_header(vec![
+        Cell::new("Profile")
+            .add_attribute(Attribute::Bold)
+            .fg(Color::Cyan),
+        Cell::new("Active")
+            .add_attribute(Attribute::Bold)
+            .fg(Color::Cyan),
+        Cell::new("Governor")
+            .add_attribute(Attribute::Bold)
+            .fg(Color::Cyan),
+        Cell::new("EPP")
+            .add_attribute(Attribute::Bold)
+            .fg(Color::Cyan),
+        Cell::new("Turbo")
+            .add_attribute(Attribute::Bold)
+            .fg(Color::Cyan),
+        Cell::new("CPU Max")
+            .add_attribute(Attribute::Bold)
+            .fg(Color::Cyan),
+        Cell::new("PL1 / PL2")
+            .add_attribute(Attribute::Bold)
+            .fg(Color::Cyan),
+        Cell::new("GPU Clock")
+            .add_attribute(Attribute::Bold)
+            .fg(Color::Cyan),
+        Cell::new("Platform")
+            .add_attribute(Attribute::Bold)
+            .fg(Color::Cyan),
+    ]);
 
     let mut names: Vec<_> = profiles_set.profiles.keys().cloned().collect();
     names.sort();
@@ -173,7 +171,9 @@ async fn list_profiles(client: &CapeitClient, json: bool) -> Result<String, CliE
         if let Some(prof) = profiles_set.profiles.get(&name) {
             let is_active = name == active_profile;
             let active_cell = if is_active {
-                Cell::new("● Active").fg(Color::Green).add_attribute(Attribute::Bold)
+                Cell::new("● Active")
+                    .fg(Color::Green)
+                    .add_attribute(Attribute::Bold)
             } else {
                 Cell::new("")
             };
@@ -265,25 +265,24 @@ async fn show_profile(client: &CapeitClient, name: &str, json: bool) -> Result<S
         }
     };
 
-    let profile = profiles_set.profiles.get(name).ok_or_else(|| {
-        CliError::General(format!("Profile '{name}' does not exist."))
-    })?;
+    let profile = profiles_set
+        .profiles
+        .get(name)
+        .ok_or_else(|| CliError::General(format!("Profile '{name}' does not exist.")))?;
 
     if json {
         return Ok(serde_json::to_string_pretty(profile)?);
     }
 
     let mut table = Table::new();
-    table
-        .load_preset(UTF8_FULL)
-        .set_header(vec![
-            Cell::new("Parameter")
-                .add_attribute(Attribute::Bold)
-                .fg(Color::Cyan),
-            Cell::new("Value")
-                .add_attribute(Attribute::Bold)
-                .fg(Color::Cyan),
-        ]);
+    table.load_preset(UTF8_FULL).set_header(vec![
+        Cell::new("Parameter")
+            .add_attribute(Attribute::Bold)
+            .fg(Color::Cyan),
+        Cell::new("Value")
+            .add_attribute(Attribute::Bold)
+            .fg(Color::Cyan),
+    ]);
 
     table.add_row(vec![Cell::new("Profile Name"), Cell::new(&profile.name)]);
     table.add_row(vec![
@@ -292,7 +291,11 @@ async fn show_profile(client: &CapeitClient, name: &str, json: bool) -> Result<S
     ]);
     table.add_row(vec![
         Cell::new("System Default"),
-        Cell::new(if profile.is_system_default { "Yes" } else { "No" }),
+        Cell::new(if profile.is_system_default {
+            "Yes"
+        } else {
+            "No"
+        }),
     ]);
 
     table.add_row(vec![
@@ -435,11 +438,7 @@ async fn create_profile(
     }
 }
 
-async fn delete_profile(
-    client: &CapeitClient,
-    name: &str,
-    json: bool,
-) -> Result<String, CliError> {
+async fn delete_profile(client: &CapeitClient, name: &str, json: bool) -> Result<String, CliError> {
     client
         .send_command(Command::DeleteProfile {
             name: name.to_string(),

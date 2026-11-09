@@ -1,5 +1,5 @@
-use std::sync::Arc;
 use crate::provider::{BatteryProvider, CpuProvider, GpuProvider, ThermalProvider};
+use std::sync::Arc;
 
 /// Central registry maintaining active hardware subsystem providers.
 #[derive(Default, Clone, Debug)]

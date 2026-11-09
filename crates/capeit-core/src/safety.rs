@@ -1,7 +1,7 @@
+use crate::error::ValidationError;
+use serde::{Deserialize, Serialize};
 use std::fmt;
 use std::ops::Deref;
-use serde::{Deserialize, Serialize};
-use crate::error::ValidationError;
 
 /// A validated CPU clock frequency in MHz, strictly enforced within [800, 6200] MHz.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]

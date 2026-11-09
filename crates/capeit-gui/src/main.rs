@@ -1,8 +1,8 @@
-use std::rc::Rc;
-use std::time::Duration;
 use anyhow::{Context, Result};
 use futures::{SinkExt, StreamExt};
 use slint::{ComponentHandle, VecModel};
+use std::rc::Rc;
+use std::time::Duration;
 use tokio::sync::mpsc;
 use tracing::{error, info, warn};
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
@@ -10,11 +10,11 @@ use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 use capeit_core::profile::ProfileSet;
 use capeit_core::provider::CapabilityKind;
 use capeit_core::telemetry::TelemetrySnapshot;
-use capeit_proto::messages::{
-    ClientMessage, Command, CommandOutput, DaemonMessage,
-};
+use capeit_proto::messages::{ClientMessage, Command, CommandOutput, DaemonMessage};
 
-use capeit_gui::bridge::{connect_daemon, fetch_capabilities, fetch_profiles, get_socket_path, subscribe_telemetry};
+use capeit_gui::bridge::{
+    connect_daemon, fetch_capabilities, fetch_profiles, get_socket_path, subscribe_telemetry,
+};
 use capeit_gui::conversion::{
     build_power_profile, calculate_average_frequency, extract_fan_rpms, format_uptime,
 };
@@ -196,7 +196,10 @@ async fn main() -> Result<()> {
                     }
                 }
                 Err(err) => {
-                    warn!("Cannot connect to daemon ({}): {err}. Reconnecting...", socket_path.display());
+                    warn!(
+                        "Cannot connect to daemon ({}): {err}. Reconnecting...",
+                        socket_path.display()
+                    );
                 }
             }
 
@@ -344,7 +347,12 @@ fn populate_profiles(ui: &AppWindow, profile_set: &ProfileSet) {
             gpu_mhz: p.gpu.locked_clock_mhz.unwrap_or(0) as i32,
             p_short: p.cpu.pl2_watts.unwrap_or(0) as i32,
             p_long: p.cpu.pl1_watts.unwrap_or(0) as i32,
-            epp: p.cpu.epp.clone().unwrap_or_else(|| "auto".to_string()).into(),
+            epp: p
+                .cpu
+                .epp
+                .clone()
+                .unwrap_or_else(|| "auto".to_string())
+                .into(),
             platform_profile: p
                 .thermal
                 .platform_profile

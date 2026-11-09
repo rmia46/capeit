@@ -37,7 +37,8 @@ fn test_telemetry_snapshot_serde_roundtrip() {
     };
 
     let json = serde_json::to_string(&snapshot).expect("serialize snapshot");
-    let deserialized: TelemetrySnapshot = serde_json::from_str(&json).expect("deserialize snapshot");
+    let deserialized: TelemetrySnapshot =
+        serde_json::from_str(&json).expect("deserialize snapshot");
 
     assert_eq!(snapshot, deserialized);
 }
@@ -64,7 +65,11 @@ fn test_subsystem_telemetry_defaults() {
 
     let platform = PlatformProfileInfo {
         current: "balanced".to_string(),
-        available: vec!["low-power".to_string(), "balanced".to_string(), "performance".to_string()],
+        available: vec![
+            "low-power".to_string(),
+            "balanced".to_string(),
+            "performance".to_string(),
+        ],
         supported: true,
     };
     assert_eq!(platform.available.len(), 3);

@@ -1,24 +1,26 @@
+use async_trait::async_trait;
+use futures::{SinkExt, StreamExt};
 use std::sync::Arc;
 use std::sync::Mutex;
 use std::time::Duration;
-use async_trait::async_trait;
-use futures::{SinkExt, StreamExt};
 use tempfile::tempdir;
 use tokio::net::UnixStream;
 use tokio_util::codec::Framed;
 
 use capeit_core::error::{HardwareError, HardwareResult};
-use capeit_core::profile::{CpuProfileConfig, GpuProfileConfig, PowerProfile, ProfileSet, ThermalProfileConfig};
+use capeit_core::profile::{
+    CpuProfileConfig, GpuProfileConfig, PowerProfile, ProfileSet, ThermalProfileConfig,
+};
 use capeit_core::provider::{
     BatteryProvider, CpuProvider, GpuProvider, HardwareProvider, ProviderDescriptor,
     ThermalProvider,
 };
 use capeit_core::registry::ProviderRegistry;
-use capeit_core::telemetry::{BatteryTelemetry, FanDevice, GpuTelemetry, PlatformProfileInfo, SensorReading};
-use capeit_proto::codec::CapeitClientCodec;
-use capeit_proto::messages::{
-    AlertSeverity, ClientMessage, Command, CommandOutput, DaemonMessage,
+use capeit_core::telemetry::{
+    BatteryTelemetry, FanDevice, GpuTelemetry, PlatformProfileInfo, SensorReading,
 };
+use capeit_proto::codec::CapeitClientCodec;
+use capeit_proto::messages::{AlertSeverity, ClientMessage, Command, CommandOutput, DaemonMessage};
 use capeitd::{
     parse_power_supply_uevent, DaemonServer, ProfileExecutor, ProfileStore, ServerConfig,
 };
@@ -149,7 +151,9 @@ impl GpuProvider for MockGpu {
     }
     async fn lock_core_clocks(&self, min_mhz: u32, max_mhz: u32) -> HardwareResult<()> {
         if self.should_fail {
-            return Err(HardwareError::DriverError("NVML_ERROR_INVALID_ARGUMENT (Mock rejection)".into()));
+            return Err(HardwareError::DriverError(
+                "NVML_ERROR_INVALID_ARGUMENT (Mock rejection)".into(),
+            ));
         }
         *self.locked_clocks.lock().unwrap() = Some((min_mhz, max_mhz));
         Ok(())
@@ -215,9 +219,7 @@ struct MockBattery {
 
 impl MockBattery {
     fn new(ac: bool) -> Self {
-        Self {
-            ac: Mutex::new(ac),
-        }
+        Self { ac: Mutex::new(ac) }
     }
 }
 
@@ -310,7 +312,8 @@ fn test_parse_power_supply_uevent_packets() {
     assert_eq!(event.online, Some(false));
 
     // Non-power subsystem packet should return None
-    let block_packet = b"add@/devices/pci0000:00/block/sda\0ACTION=add\0SUBSYSTEM=block\0DEVNAME=sda\0";
+    let block_packet =
+        b"add@/devices/pci0000:00/block/sda\0ACTION=add\0SUBSYSTEM=block\0DEVNAME=sda\0";
     assert!(parse_power_supply_uevent(block_packet).is_none());
 }
 
@@ -357,7 +360,10 @@ async fn test_transactional_rollback_on_gpu_failure() {
     };
 
     let result = executor.apply_profile_transactional(&profile).await;
-    assert!(result.is_err(), "Expected transaction to fail due to GPU clock lock rejection");
+    assert!(
+        result.is_err(),
+        "Expected transaction to fail due to GPU clock lock rejection"
+    );
 
     // Verify CPU governor was reverted
     assert_eq!(
@@ -429,7 +435,10 @@ async fn test_transaction_commits_when_all_succeed() {
     assert!(result.is_ok(), "Expected transaction to commit cleanly");
 
     // Verify new settings persist
-    assert_eq!(mock_cpu.governor.lock().unwrap().as_deref(), Some("performance"));
+    assert_eq!(
+        mock_cpu.governor.lock().unwrap().as_deref(),
+        Some("performance")
+    );
     assert_eq!(*mock_cpu.max_freq.lock().unwrap(), Some(3200));
     assert_eq!(*mock_cpu.epp.lock().unwrap(), "performance");
     assert_eq!(*mock_thermal.current_profile.lock().unwrap(), "performance");
@@ -476,7 +485,9 @@ async fn test_boot_profile_enforcement_ac_vs_battery() {
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
 
-    let stream = UnixStream::connect(&socket_path).await.expect("Failed to connect");
+    let stream = UnixStream::connect(&socket_path)
+        .await
+        .expect("Failed to connect");
     let mut client = Framed::new(stream, CapeitClientCodec::new());
 
     // Query telemetry to check active profile
@@ -555,7 +566,9 @@ async fn test_ephemeral_socket_profile_ops_and_power_notifications() {
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
 
-    let stream = UnixStream::connect(&socket_path).await.expect("Failed to connect");
+    let stream = UnixStream::connect(&socket_path)
+        .await
+        .expect("Failed to connect");
     let mut client = Framed::new(stream, CapeitClientCodec::new());
 
     // 1. GetProfiles
@@ -595,11 +608,19 @@ async fn test_ephemeral_socket_profile_ops_and_power_notifications() {
     // Verify it was saved to persistent store on disk
     let store = ProfileStore::new(&profiles_path);
     let reloaded = store.load().expect("load from disk");
-    assert!(reloaded.get("workstation").is_some(), "Custom profile should be persisted on disk");
+    assert!(
+        reloaded.get("workstation").is_some(),
+        "Custom profile should be persisted on disk"
+    );
 
     // 3. ApplyProfile ("workstation")
     client
-        .send(ClientMessage::request(12, Command::ApplyProfile { name: "workstation".to_string() }))
+        .send(ClientMessage::request(
+            12,
+            Command::ApplyProfile {
+                name: "workstation".to_string(),
+            },
+        ))
         .await
         .expect("Send");
     let resp = client.next().await.expect("Resp").expect("Codec");
@@ -607,7 +628,9 @@ async fn test_ephemeral_socket_profile_ops_and_power_notifications() {
         resp,
         DaemonMessage::Response {
             request_id: 12,
-            result: Ok(CommandOutput::ProfileApplied { name: "workstation".to_string() }),
+            result: Ok(CommandOutput::ProfileApplied {
+                name: "workstation".to_string()
+            }),
         }
     );
     assert_eq!(*state.active_profile.read().await, "workstation");
@@ -636,7 +659,11 @@ async fn test_ephemeral_socket_profile_ops_and_power_notifications() {
         .expect("Codec error");
 
     match alert_frame {
-        DaemonMessage::SystemEventAlert { severity, title, details: _ } => {
+        DaemonMessage::SystemEventAlert {
+            severity,
+            title,
+            details: _,
+        } => {
             assert_eq!(severity, AlertSeverity::PowerStateChanged);
             assert!(title.contains("Battery"));
         }
@@ -661,7 +688,11 @@ async fn test_ephemeral_socket_profile_ops_and_power_notifications() {
         .expect("Codec error");
 
     match alert_frame2 {
-        DaemonMessage::SystemEventAlert { severity, title, details: _ } => {
+        DaemonMessage::SystemEventAlert {
+            severity,
+            title,
+            details: _,
+        } => {
             assert_eq!(severity, AlertSeverity::PowerStateChanged);
             assert!(title.contains("AC"));
         }

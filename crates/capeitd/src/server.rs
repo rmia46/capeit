@@ -1,9 +1,9 @@
+use futures::{SinkExt, StreamExt};
+use nix::unistd::{Group, Uid};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
-use futures::{SinkExt, StreamExt};
-use nix::unistd::{Group, Uid};
 use tokio::net::{UnixListener, UnixStream};
 use tokio::sync::{broadcast, RwLock};
 use tokio_util::codec::Framed;
@@ -18,7 +18,9 @@ use capeit_core::provider::{
 use capeit_core::registry::ProviderRegistry;
 use capeit_core::safety::{SafeCpuClock, SafeWatts};
 use capeit_core::telemetry::TelemetrySnapshot;
-use capeit_hw::{CompositeGpuProvider, LinuxBatteryProvider, LinuxCpuProvider, LinuxThermalProvider};
+use capeit_hw::{
+    CompositeGpuProvider, LinuxBatteryProvider, LinuxCpuProvider, LinuxThermalProvider,
+};
 use capeit_proto::codec::CapeitCodec;
 use capeit_proto::messages::{
     ClientMessage, Command, CommandOutput, DaemonMessage, RequestEnvelope,
@@ -274,7 +276,10 @@ impl DaemonServer {
             self.config.socket_permissions,
             &self.config.authorized_group,
         );
-        info!("CapeIt daemon server listening on {:?}", self.config.socket_path);
+        info!(
+            "CapeIt daemon server listening on {:?}",
+            self.config.socket_path
+        );
 
         // 1. Load profiles from persistent store
         let profile_set = match self.state.profile_store.load_or_create() {
@@ -309,7 +314,12 @@ impl DaemonServer {
             "Boot profile enforcement: detected AC={}, applying profile '{}'",
             ac_connected, boot_profile_name
         );
-        if let Err(e) = self.state.executor.apply_profile(&boot_profile_name, &profile_set).await {
+        if let Err(e) = self
+            .state
+            .executor
+            .apply_profile(&boot_profile_name, &profile_set)
+            .await
+        {
             warn!("Failed applying boot profile '{boot_profile_name}': {e}");
         } else {
             let mut active = self.state.active_profile.write().await;
@@ -389,7 +399,10 @@ async fn handle_connection(
             return Ok(());
         }
     };
-    debug!("Peer connected: PID={}, UID={}, GID={}", peer.pid, peer.uid, peer.gid);
+    debug!(
+        "Peer connected: PID={}, UID={}, GID={}",
+        peer.pid, peer.uid, peer.gid
+    );
 
     let mut framed = Framed::new(stream, CapeitCodec::new());
     let mut telemetry_sub = state.broadcast_tx.subscribe();
@@ -463,7 +476,8 @@ fn handle_actuation_result(res: capeit_core::error::HardwareResult<()>) -> Resul
     match res {
         Ok(()) => Ok(()),
         Err(capeit_core::error::HardwareError::Io(ref e))
-            if e.kind() == std::io::ErrorKind::PermissionDenied && !nix::unistd::getuid().is_root() =>
+            if e.kind() == std::io::ErrorKind::PermissionDenied
+                && !nix::unistd::getuid().is_root() =>
         {
             warn!("Unprivileged development mode: sysfs write skipped ({e})");
             Ok(())
@@ -503,18 +517,66 @@ async fn handle_request(
                 return DaemonMessage::error(req.request_id, e.to_string());
             }
             let caps = vec![
-                Capability::new(CapabilityKind::CpuMaxFrequency, AccessMode::ReadWrite, "CPU maximum clock speed limit"),
-                Capability::new(CapabilityKind::CpuGovernor, AccessMode::ReadWrite, "CPU cpufreq scaling governor"),
-                Capability::new(CapabilityKind::CpuEnergyPerformancePreference, AccessMode::ReadWrite, "Energy Performance Preference"),
-                Capability::new(CapabilityKind::CpuTurboBoost, AccessMode::ReadWrite, "CPU turbo boost toggle"),
-                Capability::new(CapabilityKind::CpuPackagePowerPl1, AccessMode::ReadWrite, "CPU package power PL1 limit"),
-                Capability::new(CapabilityKind::CpuPackagePowerPl2, AccessMode::ReadWrite, "CPU package power PL2 limit"),
-                Capability::new(CapabilityKind::CpuCoreOnlineOffline, AccessMode::ReadWrite, "CPU E-core toggle"),
-                Capability::new(CapabilityKind::GpuCoreClockLock, AccessMode::ReadWrite, "GPU locked core clocks"),
-                Capability::new(CapabilityKind::GpuPowerLimit, AccessMode::ReadWrite, "GPU total board power limit"),
-                Capability::new(CapabilityKind::PlatformProfile, AccessMode::ReadWrite, "ACPI platform profile"),
-                Capability::new(CapabilityKind::FanSpeedMonitoring, AccessMode::ReadOnly, "Fan speed monitoring"),
-                Capability::new(CapabilityKind::BatteryChargeThreshold, AccessMode::ReadWrite, "Battery charge limit"),
+                Capability::new(
+                    CapabilityKind::CpuMaxFrequency,
+                    AccessMode::ReadWrite,
+                    "CPU maximum clock speed limit",
+                ),
+                Capability::new(
+                    CapabilityKind::CpuGovernor,
+                    AccessMode::ReadWrite,
+                    "CPU cpufreq scaling governor",
+                ),
+                Capability::new(
+                    CapabilityKind::CpuEnergyPerformancePreference,
+                    AccessMode::ReadWrite,
+                    "Energy Performance Preference",
+                ),
+                Capability::new(
+                    CapabilityKind::CpuTurboBoost,
+                    AccessMode::ReadWrite,
+                    "CPU turbo boost toggle",
+                ),
+                Capability::new(
+                    CapabilityKind::CpuPackagePowerPl1,
+                    AccessMode::ReadWrite,
+                    "CPU package power PL1 limit",
+                ),
+                Capability::new(
+                    CapabilityKind::CpuPackagePowerPl2,
+                    AccessMode::ReadWrite,
+                    "CPU package power PL2 limit",
+                ),
+                Capability::new(
+                    CapabilityKind::CpuCoreOnlineOffline,
+                    AccessMode::ReadWrite,
+                    "CPU E-core toggle",
+                ),
+                Capability::new(
+                    CapabilityKind::GpuCoreClockLock,
+                    AccessMode::ReadWrite,
+                    "GPU locked core clocks",
+                ),
+                Capability::new(
+                    CapabilityKind::GpuPowerLimit,
+                    AccessMode::ReadWrite,
+                    "GPU total board power limit",
+                ),
+                Capability::new(
+                    CapabilityKind::PlatformProfile,
+                    AccessMode::ReadWrite,
+                    "ACPI platform profile",
+                ),
+                Capability::new(
+                    CapabilityKind::FanSpeedMonitoring,
+                    AccessMode::ReadOnly,
+                    "Fan speed monitoring",
+                ),
+                Capability::new(
+                    CapabilityKind::BatteryChargeThreshold,
+                    AccessMode::ReadWrite,
+                    "Battery charge limit",
+                ),
             ];
             DaemonMessage::success(req.request_id, CommandOutput::Capabilities(caps))
         }
@@ -560,11 +622,15 @@ async fn handle_request(
                     Ok(()) => {
                         let mut active = state.active_profile.write().await;
                         *active = name.clone();
-                        DaemonMessage::success(req.request_id, CommandOutput::ProfileApplied { name })
+                        DaemonMessage::success(
+                            req.request_id,
+                            CommandOutput::ProfileApplied { name },
+                        )
                     }
-                    Err(e) => {
-                        DaemonMessage::error(req.request_id, format!("Failed to apply profile '{name}': {e}"))
-                    }
+                    Err(e) => DaemonMessage::error(
+                        req.request_id,
+                        format!("Failed to apply profile '{name}': {e}"),
+                    ),
                 }
             } else {
                 DaemonMessage::error(req.request_id, format!("Profile '{name}' not found"))
@@ -577,7 +643,10 @@ async fn handle_request(
             let mut profiles = state.profiles.write().await;
             profiles.insert(profile);
             if let Err(e) = state.profile_store.save(&profiles) {
-                DaemonMessage::error(req.request_id, format!("Failed to persist profile store: {e}"))
+                DaemonMessage::error(
+                    req.request_id,
+                    format!("Failed to persist profile store: {e}"),
+                )
             } else {
                 DaemonMessage::success(req.request_id, CommandOutput::Empty)
             }
@@ -589,7 +658,10 @@ async fn handle_request(
             let mut profiles = state.profiles.write().await;
             if profiles.remove(&name).is_some() {
                 if let Err(e) = state.profile_store.save(&profiles) {
-                    DaemonMessage::error(req.request_id, format!("Failed to persist profile store: {e}"))
+                    DaemonMessage::error(
+                        req.request_id,
+                        format!("Failed to persist profile store: {e}"),
+                    )
                 } else {
                     DaemonMessage::success(req.request_id, CommandOutput::Empty)
                 }
@@ -604,24 +676,40 @@ async fn handle_request(
             match SafeCpuClock::validate(mhz, 6200) {
                 Ok(clock) => {
                     if let Some(cpu) = &state.registry.cpu {
-                        if let Err(e) = handle_actuation_result(cpu.set_max_frequency(clock.as_mhz()).await) {
-                            return DaemonMessage::error(req.request_id, format!("Failed setting CPU clock: {e}"));
+                        if let Err(e) =
+                            handle_actuation_result(cpu.set_max_frequency(clock.as_mhz()).await)
+                        {
+                            return DaemonMessage::error(
+                                req.request_id,
+                                format!("Failed setting CPU clock: {e}"),
+                            );
                         }
                     }
                     DaemonMessage::success(req.request_id, CommandOutput::Empty)
                 }
-                Err(e) => DaemonMessage::error(req.request_id, format!("CPU clock validation error: {e}")),
+                Err(e) => {
+                    DaemonMessage::error(req.request_id, format!("CPU clock validation error: {e}"))
+                }
             }
         }
         Command::SetCpuGovernor { governor } => {
             if let Err(e) = peer.check_tier2_mutation(&state.authorized_group) {
                 return DaemonMessage::error(req.request_id, e.to_string());
             }
-            let valid = ["powersave", "performance", "schedutil", "ondemand", "conservative"];
+            let valid = [
+                "powersave",
+                "performance",
+                "schedutil",
+                "ondemand",
+                "conservative",
+            ];
             if valid.contains(&governor.as_str()) {
                 if let Some(cpu) = &state.registry.cpu {
                     if let Err(e) = handle_actuation_result(cpu.set_governor(&governor).await) {
-                        return DaemonMessage::error(req.request_id, format!("Failed setting governor: {e}"));
+                        return DaemonMessage::error(
+                            req.request_id,
+                            format!("Failed setting governor: {e}"),
+                        );
                     }
                 }
                 DaemonMessage::success(req.request_id, CommandOutput::Empty)
@@ -633,11 +721,22 @@ async fn handle_request(
             if let Err(e) = peer.check_tier2_mutation(&state.authorized_group) {
                 return DaemonMessage::error(req.request_id, e.to_string());
             }
-            let valid = ["power", "balance_power", "balance_performance", "performance", "default"];
+            let valid = [
+                "power",
+                "balance_power",
+                "balance_performance",
+                "performance",
+                "default",
+            ];
             if valid.contains(&epp.as_str()) {
                 if let Some(cpu) = &state.registry.cpu {
-                    if let Err(e) = handle_actuation_result(cpu.set_energy_performance_preference(&epp).await) {
-                        return DaemonMessage::error(req.request_id, format!("Failed setting EPP: {e}"));
+                    if let Err(e) =
+                        handle_actuation_result(cpu.set_energy_performance_preference(&epp).await)
+                    {
+                        return DaemonMessage::error(
+                            req.request_id,
+                            format!("Failed setting EPP: {e}"),
+                        );
                     }
                 }
                 DaemonMessage::success(req.request_id, CommandOutput::Empty)
@@ -651,12 +750,18 @@ async fn handle_request(
             }
             if let Some(cpu) = &state.registry.cpu {
                 if let Err(e) = handle_actuation_result(cpu.set_turbo_enabled(enabled).await) {
-                    return DaemonMessage::error(req.request_id, format!("Failed setting turbo boost: {e}"));
+                    return DaemonMessage::error(
+                        req.request_id,
+                        format!("Failed setting turbo boost: {e}"),
+                    );
                 }
             }
             DaemonMessage::success(req.request_id, CommandOutput::Empty)
         }
-        Command::SetCpuPowerLimits { pl1_watts, pl2_watts } => {
+        Command::SetCpuPowerLimits {
+            pl1_watts,
+            pl2_watts,
+        } => {
             if let Err(e) = peer.check_tier2_mutation(&state.authorized_group) {
                 return DaemonMessage::error(req.request_id, e.to_string());
             }
@@ -667,8 +772,13 @@ async fn handle_request(
                 return DaemonMessage::error(req.request_id, format!("PL2 validation error: {e}"));
             }
             if let Some(cpu) = &state.registry.cpu {
-                if let Err(e) = handle_actuation_result(cpu.set_power_limits_watts(pl1_watts, pl2_watts).await) {
-                    return DaemonMessage::error(req.request_id, format!("Failed setting RAPL limits: {e}"));
+                if let Err(e) =
+                    handle_actuation_result(cpu.set_power_limits_watts(pl1_watts, pl2_watts).await)
+                {
+                    return DaemonMessage::error(
+                        req.request_id,
+                        format!("Failed setting RAPL limits: {e}"),
+                    );
                 }
             }
             DaemonMessage::success(req.request_id, CommandOutput::Empty)
@@ -679,7 +789,10 @@ async fn handle_request(
             }
             if let Some(cpu) = &state.registry.cpu {
                 if let Err(e) = handle_actuation_result(cpu.set_e_cores_online(enable).await) {
-                    return DaemonMessage::error(req.request_id, format!("Failed toggling E-cores: {e}"));
+                    return DaemonMessage::error(
+                        req.request_id,
+                        format!("Failed toggling E-cores: {e}"),
+                    );
                 }
             }
             DaemonMessage::success(req.request_id, CommandOutput::Empty)
@@ -689,11 +802,19 @@ async fn handle_request(
                 return DaemonMessage::error(req.request_id, e.to_string());
             }
             if min_mhz > max_mhz {
-                return DaemonMessage::error(req.request_id, format!("min_mhz ({min_mhz}) cannot exceed max_mhz ({max_mhz})"));
+                return DaemonMessage::error(
+                    req.request_id,
+                    format!("min_mhz ({min_mhz}) cannot exceed max_mhz ({max_mhz})"),
+                );
             }
             if let Some(gpu) = &state.registry.gpu {
-                if let Err(e) = handle_actuation_result(gpu.lock_core_clocks(min_mhz, max_mhz).await) {
-                    return DaemonMessage::error(req.request_id, format!("Failed locking GPU clocks: {e}"));
+                if let Err(e) =
+                    handle_actuation_result(gpu.lock_core_clocks(min_mhz, max_mhz).await)
+                {
+                    return DaemonMessage::error(
+                        req.request_id,
+                        format!("Failed locking GPU clocks: {e}"),
+                    );
                 }
             }
             DaemonMessage::success(req.request_id, CommandOutput::Empty)
@@ -704,7 +825,10 @@ async fn handle_request(
             }
             if let Some(gpu) = &state.registry.gpu {
                 if let Err(e) = handle_actuation_result(gpu.reset_clocks().await) {
-                    return DaemonMessage::error(req.request_id, format!("Failed resetting GPU clocks: {e}"));
+                    return DaemonMessage::error(
+                        req.request_id,
+                        format!("Failed resetting GPU clocks: {e}"),
+                    );
                 }
             }
             DaemonMessage::success(req.request_id, CommandOutput::Empty)
@@ -714,11 +838,17 @@ async fn handle_request(
                 return DaemonMessage::error(req.request_id, e.to_string());
             }
             if let Err(e) = SafeWatts::validate(watts) {
-                return DaemonMessage::error(req.request_id, format!("GPU power validation error: {e}"));
+                return DaemonMessage::error(
+                    req.request_id,
+                    format!("GPU power validation error: {e}"),
+                );
             }
             if let Some(gpu) = &state.registry.gpu {
                 if let Err(e) = handle_actuation_result(gpu.set_power_limit_watts(watts).await) {
-                    return DaemonMessage::error(req.request_id, format!("Failed setting GPU power limit: {e}"));
+                    return DaemonMessage::error(
+                        req.request_id,
+                        format!("Failed setting GPU power limit: {e}"),
+                    );
                 }
             }
             DaemonMessage::success(req.request_id, CommandOutput::Empty)
@@ -727,16 +857,30 @@ async fn handle_request(
             if let Err(e) = peer.check_tier2_mutation(&state.authorized_group) {
                 return DaemonMessage::error(req.request_id, e.to_string());
             }
-            let valid = ["quiet", "low-power", "balanced", "balanced-performance", "performance"];
+            let valid = [
+                "quiet",
+                "low-power",
+                "balanced",
+                "balanced-performance",
+                "performance",
+            ];
             if valid.contains(&profile.as_str()) {
                 if let Some(thermal) = &state.registry.thermal {
-                    if let Err(e) = handle_actuation_result(thermal.set_platform_profile(&profile).await) {
-                        return DaemonMessage::error(req.request_id, format!("Failed setting platform profile: {e}"));
+                    if let Err(e) =
+                        handle_actuation_result(thermal.set_platform_profile(&profile).await)
+                    {
+                        return DaemonMessage::error(
+                            req.request_id,
+                            format!("Failed setting platform profile: {e}"),
+                        );
                     }
                 }
                 DaemonMessage::success(req.request_id, CommandOutput::Empty)
             } else {
-                DaemonMessage::error(req.request_id, format!("Unsupported platform profile: {profile}"))
+                DaemonMessage::error(
+                    req.request_id,
+                    format!("Unsupported platform profile: {profile}"),
+                )
             }
         }
         Command::SetBatteryChargeThreshold { stop_pct } => {
@@ -745,13 +889,21 @@ async fn handle_request(
             }
             if (50..=100).contains(&stop_pct) {
                 if let Some(battery) = &state.registry.battery {
-                    if let Err(e) = handle_actuation_result(battery.set_charge_threshold(stop_pct).await) {
-                        return DaemonMessage::error(req.request_id, format!("Failed setting charge threshold: {e}"));
+                    if let Err(e) =
+                        handle_actuation_result(battery.set_charge_threshold(stop_pct).await)
+                    {
+                        return DaemonMessage::error(
+                            req.request_id,
+                            format!("Failed setting charge threshold: {e}"),
+                        );
                     }
                 }
                 DaemonMessage::success(req.request_id, CommandOutput::Empty)
             } else {
-                DaemonMessage::error(req.request_id, format!("Charge threshold must be between 50 and 100%, got {stop_pct}%"))
+                DaemonMessage::error(
+                    req.request_id,
+                    format!("Charge threshold must be between 50 and 100%, got {stop_pct}%"),
+                )
             }
         }
     }

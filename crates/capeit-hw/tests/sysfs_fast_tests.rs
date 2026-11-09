@@ -1,7 +1,7 @@
+use capeit_hw::FastSysfsReader;
 use std::fs;
 use std::io::Write;
 use tempfile::tempdir;
-use capeit_hw::FastSysfsReader;
 
 #[test]
 fn test_fast_sysfs_reader_reusable_fd() {
