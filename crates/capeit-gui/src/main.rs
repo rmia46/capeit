@@ -9,15 +9,13 @@ use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 
 use capeit_core::profile::ProfileSet;
 use capeit_core::provider::CapabilityKind;
-use capeit_core::telemetry::TelemetrySnapshot;
 use capeit_proto::messages::{ClientMessage, Command, CommandOutput, DaemonMessage};
 
 use capeit_gui::bridge::{
     connect_daemon, fetch_capabilities, fetch_profiles, get_socket_path, subscribe_telemetry,
+    DebounceTarget, TelemetryCache, TrailingDebouncer,
 };
-use capeit_gui::conversion::{
-    build_power_profile, calculate_average_frequency, extract_fan_rpms, format_uptime,
-};
+use capeit_gui::conversion::build_power_profile;
 use capeit_gui::sys_info::{check_service_conflicts, fetch_inxi_data};
 use capeit_gui::{AppWindow, PowerProfileUI};
 
@@ -43,6 +41,7 @@ async fn main() -> Result<()> {
 
     // 1. Daemon IPC Connection & Streaming Task
     tokio::spawn(async move {
+        let mut telemetry_cache = TelemetryCache::new();
         loop {
             // Signal disconnected state to UI
             let h = net_ui_handle.clone();
@@ -138,12 +137,16 @@ async fn main() -> Result<()> {
                                     incoming = client.next() => {
                                         match incoming {
                                             Some(Ok(DaemonMessage::TelemetryBroadcast(snapshot))) => {
-                                                let h = net_ui_handle.clone();
-                                                let _ = slint::invoke_from_event_loop(move || {
-                                                    if let Some(ui) = h.upgrade() {
-                                                        apply_telemetry_snapshot(&ui, &snapshot);
-                                                    }
-                                                });
+                                                let diff = telemetry_cache.diff(&snapshot);
+                                                if diff.has_changes() {
+                                                    telemetry_cache.update(&snapshot);
+                                                    let h = net_ui_handle.clone();
+                                                    let _ = slint::invoke_from_event_loop(move || {
+                                                        if let Some(ui) = h.upgrade() {
+                                                            TelemetryCache::apply_diff_to_ui(&ui, &snapshot, &diff);
+                                                        }
+                                                    });
+                                                }
                                             }
                                             Some(Ok(DaemonMessage::Response { result, .. })) => {
                                                 let h = net_ui_handle.clone();
@@ -270,9 +273,35 @@ fn setup_callbacks(ui: &AppWindow, tx: mpsc::Sender<Command>) {
         });
     });
 
-    let tx_cpu = tx.clone();
+    let debouncer_cpu = TrailingDebouncer::new(
+        tx.clone(),
+        DebounceTarget::CpuMaxClock,
+        Duration::from_millis(200),
+    );
+    let debouncer_limits = TrailingDebouncer::new(
+        tx.clone(),
+        DebounceTarget::CpuPowerLimits,
+        Duration::from_millis(200),
+    );
+    let debouncer_gpu = TrailingDebouncer::new(
+        tx.clone(),
+        DebounceTarget::GpuLockedClocks,
+        Duration::from_millis(200),
+    );
+    let debouncer_gpu_pwr = TrailingDebouncer::new(
+        tx.clone(),
+        DebounceTarget::GpuPowerLimit,
+        Duration::from_millis(200),
+    );
+    let debouncer_bat = TrailingDebouncer::new(
+        tx.clone(),
+        DebounceTarget::BatteryThreshold,
+        Duration::from_millis(200),
+    );
+
+    let tx_cpu = debouncer_cpu;
     ui.on_set_cpu_max(move |mhz| {
-        let _ = tx_cpu.try_send(Command::SetCpuMaxClock { mhz: mhz as u32 });
+        tx_cpu.dispatch(Command::SetCpuMaxClock { mhz: mhz as u32 });
     });
 
     let tx_epp = tx.clone();
@@ -282,25 +311,25 @@ fn setup_callbacks(ui: &AppWindow, tx: mpsc::Sender<Command>) {
         });
     });
 
-    let tx_limits = tx.clone();
+    let tx_limits = debouncer_limits;
     ui.on_set_cpu_power_limits(move |pl1, pl2| {
-        let _ = tx_limits.try_send(Command::SetCpuPowerLimits {
+        tx_limits.dispatch(Command::SetCpuPowerLimits {
             pl1_watts: pl1 as u32,
             pl2_watts: pl2 as u32,
         });
     });
 
-    let tx_gpu = tx.clone();
+    let tx_gpu = debouncer_gpu;
     ui.on_set_gpu_clock(move |min_mhz, max_mhz| {
-        let _ = tx_gpu.try_send(Command::SetGpuLockedClocks {
+        tx_gpu.dispatch(Command::SetGpuLockedClocks {
             min_mhz: min_mhz as u32,
             max_mhz: max_mhz as u32,
         });
     });
 
-    let tx_gpu_pwr = tx.clone();
+    let tx_gpu_pwr = debouncer_gpu_pwr;
     ui.on_set_gpu_power_limit(move |watts| {
-        let _ = tx_gpu_pwr.try_send(Command::SetGpuPowerLimit {
+        tx_gpu_pwr.dispatch(Command::SetGpuPowerLimit {
             watts: watts as u32,
         });
     });
@@ -312,9 +341,9 @@ fn setup_callbacks(ui: &AppWindow, tx: mpsc::Sender<Command>) {
         });
     });
 
-    let tx_bat = tx.clone();
+    let tx_bat = debouncer_bat;
     ui.on_set_battery_threshold(move |stop_pct| {
-        let _ = tx_bat.try_send(Command::SetBatteryChargeThreshold {
+        tx_bat.dispatch(Command::SetBatteryChargeThreshold {
             stop_pct: stop_pct as u8,
         });
     });
@@ -385,41 +414,6 @@ fn setup_callbacks(ui: &AppWindow, tx: mpsc::Sender<Command>) {
     });
 }
 
-fn apply_telemetry_snapshot(ui: &AppWindow, snapshot: &TelemetrySnapshot) {
-    ui.set_cpu_name(snapshot.cpu_name.clone().into());
-    ui.set_cpu_usage(snapshot.cpu_usage_pct);
-    ui.set_cpu_temp(snapshot.cpu_package_temp_c);
-    ui.set_cpu_power_w(snapshot.cpu_package_power_w);
-    let avg_freq = calculate_average_frequency(&snapshot.cpu_frequencies_mhz);
-    ui.set_cpu_clock(avg_freq as i32);
-    ui.set_cpu_epp(snapshot.cpu_epp.clone().into());
-
-    ui.set_gpu_name(snapshot.gpu_name.clone().into());
-    ui.set_gpu_is_suspended(snapshot.gpu_is_suspended);
-    ui.set_gpu_temp(snapshot.gpu_temp_c);
-    ui.set_gpu_clock(snapshot.gpu_clock_mhz as i32);
-    ui.set_gpu_usage(snapshot.gpu_usage_pct);
-    ui.set_gpu_power_w(snapshot.gpu_power_w);
-    ui.set_vram_used(snapshot.vram_used_mb as i32);
-    ui.set_vram_total(snapshot.vram_total_mb as i32);
-
-    let (cpu_fan, gpu_fan) = extract_fan_rpms(&snapshot.fan_speeds_rpm);
-    ui.set_fan_cpu_rpm(cpu_fan as i32);
-    ui.set_fan_gpu_rpm(gpu_fan as i32);
-
-    ui.set_ram_used(snapshot.ram_used_gb);
-    ui.set_ram_total(snapshot.ram_total_gb);
-    ui.set_uptime(format_uptime(snapshot.uptime_secs).into());
-    ui.set_ac_connected(snapshot.ac_connected);
-    ui.set_active_profile(snapshot.active_profile.clone().into());
-    ui.set_platform_profile(snapshot.platform_profile.clone().into());
-    ui.set_is_throttled(snapshot.is_throttled);
-
-    ui.set_battery_capacity(snapshot.battery_capacity_pct as i32);
-    ui.set_battery_health(snapshot.battery_health_pct);
-    ui.set_battery_power_w(snapshot.battery_power_w);
-}
-
 fn populate_profiles(ui: &AppWindow, profile_set: &ProfileSet) {
     let mut ui_profiles: Vec<PowerProfileUI> = profile_set
         .profiles
@@ -473,7 +467,7 @@ fn show_toast(ui: &AppWindow, msg: &str, is_error: bool) {
     ui.set_toast_is_error(is_error);
     ui.set_show_toast(true);
     let h = ui.as_weak();
-    slint::Timer::single_shot(Duration::from_secs(3), move || {
+    slint::Timer::single_shot(Duration::from_millis(2500), move || {
         if let Some(ui) = h.upgrade() {
             ui.set_show_toast(false);
         }

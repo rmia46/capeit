@@ -11,7 +11,10 @@ use capeit_core::telemetry::TelemetrySnapshot;
 use capeit_proto::codec::CapeitCodec;
 use capeit_proto::messages::{ClientMessage, Command, CommandOutput, DaemonMessage};
 
-use capeit_gui::bridge::{connect_daemon, fetch_capabilities, fetch_profiles, subscribe_telemetry};
+use capeit_gui::bridge::{
+    connect_daemon, fetch_capabilities, fetch_profiles, subscribe_telemetry, DebounceTarget,
+    TelemetryCache, TrailingDebouncer,
+};
 use capeit_gui::conversion::{
     build_power_profile, calculate_average_frequency, extract_fan_rpms, format_uptime,
 };
@@ -309,3 +312,112 @@ fn test_app_window_initialization_and_properties() {
     ui.set_active_side(2);
     assert_eq!(ui.get_active_side(), 2);
 }
+
+#[test]
+fn test_telemetry_cache_diffing_and_coalescing() {
+    let mut cache = TelemetryCache::new();
+
+    let snap1 = TelemetrySnapshot {
+        cpu_name: "Intel Core i5-14500HX".to_string(),
+        cpu_usage_pct: 12.0,
+        cpu_package_temp_c: 48.0,
+        cpu_package_power_w: 25.0,
+        cpu_frequencies_mhz: vec![2400, 2400, 2400, 2400],
+        cpu_epp: "balance_performance".to_string(),
+        gpu_name: "NVIDIA RTX 4050".to_string(),
+        gpu_is_suspended: false,
+        gpu_temp_c: 42.0,
+        gpu_clock_mhz: 1800,
+        gpu_usage_pct: 0.0,
+        gpu_power_w: 15.0,
+        vram_used_mb: 512,
+        vram_total_mb: 6144,
+        fan_speeds_rpm: vec![("CPU Fan".to_string(), 2000), ("GPU Fan".to_string(), 1800)],
+        ram_used_gb: 8.0,
+        ram_total_gb: 32.0,
+        uptime_secs: 120,
+        ac_connected: true,
+        active_profile: "balanced".to_string(),
+        platform_profile: "balanced".to_string(),
+        is_throttled: false,
+        battery_capacity_pct: 85,
+        battery_health_pct: 99.0,
+        battery_power_w: 0.0,
+        ..Default::default()
+    };
+
+    // First snapshot: initial load, everything changed
+    let diff1 = cache.diff(&snap1);
+    assert!(diff1.has_changes());
+    assert!(diff1.cpu_name);
+    assert!(diff1.cpu_temp);
+    assert!(diff1.gpu_clock);
+    cache.update(&snap1);
+
+    // Identical snapshot: no changes should be dispatched
+    let snap2 = snap1.clone();
+    let diff2 = cache.diff(&snap2);
+    assert!(!diff2.has_changes());
+    assert!(!diff2.cpu_name);
+    assert!(!diff2.cpu_usage);
+    assert!(!diff2.cpu_clock);
+    assert!(!diff2.gpu_clock);
+
+    // Minimal jitter below noise thresholds: no change
+    let mut snap3 = snap1.clone();
+    snap3.cpu_usage_pct += 0.04; // within 0.1 delta threshold
+    snap3.cpu_package_power_w += 0.02; // within 0.05 threshold
+    let diff3 = cache.diff(&snap3);
+    assert!(!diff3.has_changes());
+
+    // Significant update: temperature & GPU clocks changed
+    let mut snap4 = snap1.clone();
+    snap4.cpu_package_temp_c = 65.0;
+    snap4.gpu_clock_mhz = 2100;
+    let diff4 = cache.diff(&snap4);
+    assert!(diff4.has_changes());
+    assert!(diff4.cpu_temp);
+    assert!(diff4.gpu_clock);
+    assert!(!diff4.cpu_name);
+    assert!(!diff4.ram_used);
+    assert!(!diff4.ac_connected);
+    cache.update(&snap4);
+
+    // Dynamic UI apply if window can be initialized in this process/thread
+    if let Ok(ui) = capeit_gui::AppWindow::new() {
+        TelemetryCache::apply_diff_to_ui(&ui, &snap4, &diff4);
+        assert_eq!(ui.get_cpu_temp(), 65.0);
+        assert_eq!(ui.get_gpu_clock(), 2100);
+    }
+}
+
+#[tokio::test]
+async fn test_trailing_debouncer_coalescing() {
+    let (tx, mut rx) = tokio::sync::mpsc::channel::<Command>(32);
+
+    let debouncer = TrailingDebouncer::new(
+        tx,
+        DebounceTarget::CpuMaxClock,
+        std::time::Duration::from_millis(50),
+    );
+
+    // Rapidly dispatch multiple slider events (as when dragging)
+    for mhz in [2400, 2600, 2800, 3000, 3200] {
+        debouncer.dispatch(Command::SetCpuMaxClock { mhz });
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+
+    // Wait for debounce period (50ms) to settle
+    tokio::time::sleep(std::time::Duration::from_millis(80)).await;
+
+    // Only the final trailing edge (3200 MHz) should have been dispatched over channel
+    let received = rx.try_recv().expect("expected one debounced command");
+    match received {
+        Command::SetCpuMaxClock { mhz } => assert_eq!(mhz, 3200),
+        other => panic!("Unexpected command received: {other:?}"),
+    }
+
+    // Ensure no additional commands are lingering in the queue
+    assert!(rx.try_recv().is_err(), "channel should be empty after trailing edge");
+}
+
