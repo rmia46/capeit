@@ -79,6 +79,12 @@ async fn main() -> Result<()> {
                             let has_power = caps
                                 .iter()
                                 .any(|c| c.kind == CapabilityKind::CpuPackagePowerPl1);
+                            let has_epp = caps
+                                .iter()
+                                .any(|c| c.kind == CapabilityKind::CpuEnergyPerformancePreference);
+                            let has_gpu_pwr = caps
+                                .iter()
+                                .any(|c| c.kind == CapabilityKind::GpuPowerLimit);
 
                             let h = net_ui_handle.clone();
                             let _ = slint::invoke_from_event_loop(move || {
@@ -88,6 +94,8 @@ async fn main() -> Result<()> {
                                     ui.set_supports_platform_profile(has_platform);
                                     ui.set_supports_gpu_clock(has_gpu);
                                     ui.set_supports_cpu_power_limits(has_power);
+                                    ui.set_supports_cpu_epp(has_epp);
+                                    ui.set_supports_gpu_power_limit(has_gpu_pwr);
                                 }
                             });
                         }
@@ -267,11 +275,33 @@ fn setup_callbacks(ui: &AppWindow, tx: mpsc::Sender<Command>) {
         let _ = tx_cpu.try_send(Command::SetCpuMaxClock { mhz: mhz as u32 });
     });
 
+    let tx_epp = tx.clone();
+    ui.on_set_cpu_epp(move |epp| {
+        let _ = tx_epp.try_send(Command::SetCpuEpp {
+            epp: epp.to_string(),
+        });
+    });
+
+    let tx_limits = tx.clone();
+    ui.on_set_cpu_power_limits(move |pl1, pl2| {
+        let _ = tx_limits.try_send(Command::SetCpuPowerLimits {
+            pl1_watts: pl1 as u32,
+            pl2_watts: pl2 as u32,
+        });
+    });
+
     let tx_gpu = tx.clone();
     ui.on_set_gpu_clock(move |min_mhz, max_mhz| {
         let _ = tx_gpu.try_send(Command::SetGpuLockedClocks {
             min_mhz: min_mhz as u32,
             max_mhz: max_mhz as u32,
+        });
+    });
+
+    let tx_gpu_pwr = tx.clone();
+    ui.on_set_gpu_power_limit(move |watts| {
+        let _ = tx_gpu_pwr.try_send(Command::SetGpuPowerLimit {
+            watts: watts as u32,
         });
     });
 
@@ -298,6 +328,60 @@ fn setup_callbacks(ui: &AppWindow, tx: mpsc::Sender<Command>) {
         let _ = std::process::Command::new("xdg-open")
             .arg(url.as_str())
             .spawn();
+    });
+
+    let ui_weak = ui.as_weak();
+    ui.on_copy_diagnostics(move |report| {
+        let text = report.to_string();
+        let mut copied = false;
+
+        // Try wl-copy (Wayland)
+        if let Ok(mut child) = std::process::Command::new("wl-copy")
+            .stdin(std::process::Stdio::piped())
+            .spawn()
+        {
+            if let Some(mut stdin) = child.stdin.take() {
+                use std::io::Write;
+                let _ = stdin.write_all(text.as_bytes());
+            }
+            if let Ok(status) = child.wait() {
+                if status.success() {
+                    copied = true;
+                }
+            }
+        }
+
+        // Fallback to xclip (X11) if wl-copy wasn't successful
+        if !copied {
+            if let Ok(mut child) = std::process::Command::new("xclip")
+                .args(["-selection", "clipboard"])
+                .stdin(std::process::Stdio::piped())
+                .spawn()
+            {
+                if let Some(mut stdin) = child.stdin.take() {
+                    use std::io::Write;
+                    let _ = stdin.write_all(text.as_bytes());
+                }
+                if let Ok(status) = child.wait() {
+                    if status.success() {
+                        copied = true;
+                    }
+                }
+            }
+        }
+
+        if let Some(ui) = ui_weak.upgrade() {
+            if copied {
+                show_toast(&ui, "Diagnostic report copied to system clipboard!", false);
+            } else {
+                show_toast(
+                    &ui,
+                    "Report printed to terminal (no clipboard utility found)",
+                    false,
+                );
+                println!("=== CAPEIT DIAGNOSTICS REPORT ===\n{text}");
+            }
+        }
     });
 }
 

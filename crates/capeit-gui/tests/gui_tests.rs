@@ -277,3 +277,35 @@ async fn test_ipc_client_bridge_mock_server() {
         other => panic!("Expected TelemetryBroadcast frame, got {other:?}"),
     }
 }
+
+#[test]
+fn test_app_window_initialization_and_properties() {
+    let ui = capeit_gui::AppWindow::new().expect("initialize AppWindow");
+
+    // Telemetry defaults & setters
+    ui.set_cpu_name("AMD Ryzen 7 7840HS".into());
+    assert_eq!(ui.get_cpu_name(), "AMD Ryzen 7 7840HS");
+
+    ui.set_gpu_is_suspended(true);
+    assert!(ui.get_gpu_is_suspended());
+
+    ui.set_battery_capacity(85);
+    assert_eq!(ui.get_battery_capacity(), 85);
+
+    ui.set_battery_cycle_count(142);
+    assert_eq!(ui.get_battery_cycle_count(), 142);
+
+    // Dynamic gating flags
+    ui.set_supports_cpu_power_limits(true);
+    assert!(ui.get_supports_cpu_power_limits());
+
+    ui.set_supports_cpu_epp(true);
+    assert!(ui.get_supports_cpu_epp());
+
+    ui.set_supports_gpu_power_limit(true);
+    assert!(ui.get_supports_gpu_power_limit());
+
+    // Navigation side
+    ui.set_active_side(2);
+    assert_eq!(ui.get_active_side(), 2);
+}
