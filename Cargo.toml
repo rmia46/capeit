@@ -1,7 +1,10 @@
 [workspace]
 members = [
-    "capeit-common",
-    "capeitd",
-    "capeit-gui",
+    "crates/capeit-core",
+    "crates/capeit-hw",
+    "crates/capeit-proto",
+    "crates/capeitd",
+    "crates/capeit-cli",
+    "crates/capeit-gui",
 ]
 resolver = "2"

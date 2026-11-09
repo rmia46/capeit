@@ -1,0 +1,15 @@
+[package]
+name = "capeit-core"
+version = "1.0.0"
+edition = "2021"
+description = "Hardware provider traits, capability models, safety validators, and profile schemas for CapeIt"
+
+[dependencies]
+serde = { version = "1.0", features = ["derive"] }
+thiserror = "2.0"
+async-trait = "0.1"
+
+[dev-dependencies]
+proptest = "1.6"
+serde_json = "1.0"
+tokio = { version = "1.0", features = ["rt", "macros"] }

@@ -1,0 +1,9 @@
+[package]
+name = "capeit-gui"
+version = "1.0.0"
+edition = "2021"
+description = "Desktop Slint GUI client for CapeIt"
+
+[dependencies]
+capeit-core = { path = "../capeit-core" }
+capeit-proto = { path = "../capeit-proto" }

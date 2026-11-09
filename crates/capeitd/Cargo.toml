@@ -1,0 +1,10 @@
+[package]
+name = "capeitd"
+version = "1.0.0"
+edition = "2021"
+description = "Privileged background daemon for CapeIt"
+
+[dependencies]
+capeit-core = { path = "../capeit-core" }
+capeit-proto = { path = "../capeit-proto" }
+capeit-hw = { path = "../capeit-hw" }
