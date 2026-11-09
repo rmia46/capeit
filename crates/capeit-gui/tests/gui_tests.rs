@@ -418,6 +418,8 @@ async fn test_trailing_debouncer_coalescing() {
     }
 
     // Ensure no additional commands are lingering in the queue
-    assert!(rx.try_recv().is_err(), "channel should be empty after trailing edge");
+    assert!(
+        rx.try_recv().is_err(),
+        "channel should be empty after trailing edge"
+    );
 }
-

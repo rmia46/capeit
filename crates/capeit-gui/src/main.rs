@@ -81,9 +81,8 @@ async fn main() -> Result<()> {
                             let has_epp = caps
                                 .iter()
                                 .any(|c| c.kind == CapabilityKind::CpuEnergyPerformancePreference);
-                            let has_gpu_pwr = caps
-                                .iter()
-                                .any(|c| c.kind == CapabilityKind::GpuPowerLimit);
+                            let has_gpu_pwr =
+                                caps.iter().any(|c| c.kind == CapabilityKind::GpuPowerLimit);
 
                             let h = net_ui_handle.clone();
                             let _ = slint::invoke_from_event_loop(move || {
