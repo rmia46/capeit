@@ -1,7 +1,7 @@
 import { Button, VerticalBox, HorizontalBox, LineEdit, Slider, StandardListView, ScrollView } from "std-widgets.slint";
 import { IconDisplay, IconSet } from "@lucide";
 import { Theme, PowerProfileUI } from "theme.slint";
-import { Card, HubCard, MiniStat, NavBtn, TabBtn, IconButton, Modal, Toast, ThemedSlider, ThemedToggle } from "widgets.slint";
+import { Card, HubCard, MiniStat, NavBtn, TabBtn, IconButton, Modal, Toast, ThemedSlider, ThemedToggle, CyberSlider } from "widgets.slint";
 
 export { Theme, PowerProfileUI }
 
@@ -111,6 +111,30 @@ export component AppWindow inherits Window {
     in-out property <int> selected_fan_index: 1;
     in-out property <float> manual_fan_speed_val: 50;
 
+    // Interactive Fan Curve Graph & Point State
+    in-out property <int> selected_curve_point: 3;
+    in-out property <float> pt1_temp: 35.0;
+    in-out property <float> pt1_speed: 25.0;
+    in-out property <float> pt2_temp: 50.0;
+    in-out property <float> pt2_speed: 40.0;
+    in-out property <float> pt3_temp: 65.0;
+    in-out property <float> pt3_speed: 60.0;
+    in-out property <float> pt4_temp: 80.0;
+    in-out property <float> pt4_speed: 80.0;
+    in-out property <float> pt5_temp: 92.0;
+    in-out property <float> pt5_speed: 100.0;
+
+    property <float> active_sensor_temp: selected_fan_index == 1 ? cpu_temp : gpu_temp;
+
+    property <int> live_target_fan_speed: (
+        active_sensor_temp <= pt1_temp ? Math.round(pt1_speed) :
+        active_sensor_temp <= pt2_temp ? Math.round(pt1_speed + (active_sensor_temp - pt1_temp) / Math.max(1.0, pt2_temp - pt1_temp) * (pt2_speed - pt1_speed)) :
+        active_sensor_temp <= pt3_temp ? Math.round(pt2_speed + (active_sensor_temp - pt2_temp) / Math.max(1.0, pt3_temp - pt2_temp) * (pt3_speed - pt2_speed)) :
+        active_sensor_temp <= pt4_temp ? Math.round(pt3_speed + (active_sensor_temp - pt3_temp) / Math.max(1.0, pt4_temp - pt3_temp) * (pt4_speed - pt3_speed)) :
+        active_sensor_temp <= pt5_temp ? Math.round(pt4_speed + (active_sensor_temp - pt4_temp) / Math.max(1.0, pt5_temp - pt4_temp) * (pt5_speed - pt4_speed)) :
+        Math.round(pt5_speed)
+    );
+
     // Callbacks
     callback apply_profile(string);
     callback save_profile(PowerProfileUI);
@@ -125,6 +149,7 @@ export component AppWindow inherits Window {
     callback toggle_e_cores(bool);
     callback set_fan_speed(int, int);
     callback set_fan_auto(int);
+    callback apply_fan_curve(int, float, int, float, int, float, int, float, int, float, int);
     callback open_link(string);
     callback copy_diagnostics(string);
 
@@ -1231,32 +1256,55 @@ export component AppWindow inherits Window {
                             }
                         }
 
-                        // DYNAMIC THERMAL FAN CURVE GRAPH
+                        // DYNAMIC THERMAL FAN CURVE GRAPH & INTERACTIVE COORDINATE RIG
                         HubCard {
-                            title: "DYNAMIC THERMAL FAN CURVE GRAPH";
+                            title: "INTERACTIVE THERMAL FAN CURVE EDITOR & GRAPH CONTROL";
                             VerticalBox {
-                                spacing: 16px;
+                                spacing: 18px;
 
+                                // Top Header Bar: Fan Target Switcher & Live Beacon Pill
                                 HorizontalBox {
                                     alignment: space-between;
-                                    Text {
-                                        text: "Linear piecewise speed curve with temperature hysteresis (Fan Speed % vs Core Temp °C).";
-                                        color: Theme.text_muted;
-                                        font_size: 11px;
-                                        vertical_alignment: center;
+                                    HorizontalBox {
+                                        spacing: 8px;
+                                        IconButton {
+                                            primary: selected_fan_index == 1;
+                                            width: 170px;
+                                            clicked => { selected_fan_index = 1; }
+                                            Text {
+                                                text: "CPU FAN (FAN 1)";
+                                                font_size: 11px;
+                                                font_weight: 800;
+                                                color: selected_fan_index == 1 ? Theme.bg_deep : Theme.text_main;
+                                                vertical_alignment: center;
+                                            }
+                                        }
+                                        IconButton {
+                                            primary: selected_fan_index == 2;
+                                            width: 170px;
+                                            clicked => { selected_fan_index = 2; }
+                                            Text {
+                                                text: "GPU FAN (FAN 2)";
+                                                font_size: 11px;
+                                                font_weight: 800;
+                                                color: selected_fan_index == 2 ? Theme.bg_deep : Theme.text_main;
+                                                vertical_alignment: center;
+                                            }
+                                        }
                                     }
-                                    // Live Operating Beacon Tag
+
+                                    // Live Beacon Badge
                                     Rectangle {
                                         background: Theme.accent_glow;
                                         border_radius: Theme.radius;
                                         border_width: 1px;
                                         border_color: Theme.accent_red;
-                                        height: 24px;
+                                        height: 28px;
                                         HorizontalBox {
-                                            padding-left: 8px; padding-right: 8px; spacing: 6px;
-                                            Rectangle { width: 6px; height: 6px; background: Theme.accent_red; }
+                                            padding-left: 10px; padding-right: 10px; spacing: 8px;
+                                            Rectangle { width: 7px; height: 7px; background: Theme.accent_red; }
                                             Text {
-                                                text: "LIVE TEMP POINT: \{round(cpu_temp)}°C";
+                                                text: "LIVE " + (selected_fan_index == 1 ? "CPU" : "GPU") + ": " + round(active_sensor_temp) + "°C  ➔  TARGET SPEED: " + live_target_fan_speed + "%";
                                                 color: Theme.text_main;
                                                 font_size: 10px;
                                                 font_weight: 800;
@@ -1268,7 +1316,7 @@ export component AppWindow inherits Window {
 
                                 // Coordinate Plot Area
                                 Rectangle {
-                                    height: 190px;
+                                    height: 230px;
                                     background: #070A0E;
                                     border_radius: Theme.radius;
                                     border_width: 1px;
@@ -1276,7 +1324,7 @@ export component AppWindow inherits Window {
 
                                     // Y-Axis Speed Scale Labels
                                     VerticalBox {
-                                        x: 8px; y: 8px; width: 45px; height: parent.height - 30px;
+                                        x: 8px; y: 10px; width: 45px; height: parent.height - 34px;
                                         alignment: space-between;
                                         Text { text: "100%"; color: Theme.text_dim; font_size: 10px; font_weight: 700; }
                                         Text { text: "75%"; color: Theme.text_dim; font_size: 10px; font_weight: 700; }
@@ -1286,51 +1334,220 @@ export component AppWindow inherits Window {
                                     }
 
                                     // Graph Canvas
-                                    Rectangle {
-                                        x: 55px; y: 12px;
+                                    graph_canvas := Rectangle {
+                                        x: 55px; y: 14px;
                                         width: parent.width - 70px;
-                                        height: parent.height - 38px;
+                                        height: parent.height - 42px;
                                         clip: true;
 
-                                        // Grid Horizontal Lines
+                                        // Horizontal Grid lines
                                         Rectangle { y: 0; width: parent.width; height: 1px; background: #161B22; }
                                         Rectangle { y: parent.height * 0.25; width: parent.width; height: 1px; background: #161B22; }
                                         Rectangle { y: parent.height * 0.50; width: parent.width; height: 1px; background: #161B22; }
                                         Rectangle { y: parent.height * 0.75; width: parent.width; height: 1px; background: #161B22; }
                                         Rectangle { y: parent.height - 1px; width: parent.width; height: 1px; background: #262D38; }
 
-                                        // Step Columns / Fill visualization representing curve
+                                        // Dynamic Fill Column Segments representing area under the curve
                                         HorizontalBox {
                                             spacing: 4px; padding: 0; alignment: stretch;
-                                            Rectangle { horizontal_stretch: 1; height: parent.height * 0.25; y: parent.height - self.height; background: Theme.accent_glow; border_width: 1px; border_color: #351015; }
-                                            Rectangle { horizontal_stretch: 1; height: parent.height * 0.30; y: parent.height - self.height; background: Theme.accent_glow; border_width: 1px; border_color: #351015; }
-                                            Rectangle { horizontal_stretch: 1; height: parent.height * 0.40; y: parent.height - self.height; background: Theme.accent_glow; border_width: 1px; border_color: #351015; }
-                                            Rectangle { horizontal_stretch: 1; height: parent.height * 0.55; y: parent.height - self.height; background: Theme.accent_glow; border_width: 1px; border_color: #351015; }
-                                            Rectangle { horizontal_stretch: 1; height: parent.height * 0.72; y: parent.height - self.height; background: Theme.accent_glow; border_width: 1px; border_color: #351015; }
-                                            Rectangle { horizontal_stretch: 1; height: parent.height * 0.88; y: parent.height - self.height; background: Theme.accent_glow; border_width: 1px; border_color: #351015; }
-                                            Rectangle { horizontal_stretch: 1; height: parent.height * 1.00; y: parent.height - self.height; background: Theme.accent_glow; border_width: 1px; border_color: #351015; }
+                                            Rectangle {
+                                                horizontal_stretch: 1;
+                                                height: parent.height * Math.max(0.0, Math.min(1.0, pt1_speed / 100.0));
+                                                y: parent.height - self.height;
+                                                background: Theme.accent_glow;
+                                                border_width: 1px; border_color: #351015;
+                                            }
+                                            Rectangle {
+                                                horizontal_stretch: 1;
+                                                height: parent.height * Math.max(0.0, Math.min(1.0, (pt1_speed * 0.6 + pt2_speed * 0.4) / 100.0));
+                                                y: parent.height - self.height;
+                                                background: Theme.accent_glow;
+                                                border_width: 1px; border_color: #351015;
+                                            }
+                                            Rectangle {
+                                                horizontal_stretch: 1;
+                                                height: parent.height * Math.max(0.0, Math.min(1.0, (pt1_speed * 0.2 + pt2_speed * 0.8) / 100.0));
+                                                y: parent.height - self.height;
+                                                background: Theme.accent_glow;
+                                                border_width: 1px; border_color: #351015;
+                                            }
+                                            Rectangle {
+                                                horizontal_stretch: 1;
+                                                height: parent.height * Math.max(0.0, Math.min(1.0, (pt2_speed * 0.5 + pt3_speed * 0.5) / 100.0));
+                                                y: parent.height - self.height;
+                                                background: Theme.accent_glow;
+                                                border_width: 1px; border_color: #351015;
+                                            }
+                                            Rectangle {
+                                                horizontal_stretch: 1;
+                                                height: parent.height * Math.max(0.0, Math.min(1.0, (pt3_speed * 0.7 + pt4_speed * 0.3) / 100.0));
+                                                y: parent.height - self.height;
+                                                background: Theme.accent_glow;
+                                                border_width: 1px; border_color: #351015;
+                                            }
+                                            Rectangle {
+                                                horizontal_stretch: 1;
+                                                height: parent.height * Math.max(0.0, Math.min(1.0, (pt3_speed * 0.2 + pt4_speed * 0.8) / 100.0));
+                                                y: parent.height - self.height;
+                                                background: Theme.accent_glow;
+                                                border_width: 1px; border_color: #351015;
+                                            }
+                                            Rectangle {
+                                                horizontal_stretch: 1;
+                                                height: parent.height * Math.max(0.0, Math.min(1.0, (pt4_speed * 0.5 + pt5_speed * 0.5) / 100.0));
+                                                y: parent.height - self.height;
+                                                background: Theme.accent_glow;
+                                                border_width: 1px; border_color: #351015;
+                                            }
+                                            Rectangle {
+                                                horizontal_stretch: 1;
+                                                height: parent.height * Math.max(0.0, Math.min(1.0, pt5_speed / 100.0));
+                                                y: parent.height - self.height;
+                                                background: Theme.accent_glow;
+                                                border_width: 1px; border_color: #351015;
+                                            }
                                         }
 
-                                        // Node Markers on Curve Points
-                                        Rectangle { x: parent.width * 0.05; y: parent.height * 0.75 - 4px; width: 8px; height: 8px; background: Theme.accent_red; }
-                                        Rectangle { x: parent.width * 0.22; y: parent.height * 0.65 - 4px; width: 8px; height: 8px; background: Theme.accent_red; }
-                                        Rectangle { x: parent.width * 0.42; y: parent.height * 0.50 - 4px; width: 8px; height: 8px; background: Theme.accent_red; }
-                                        Rectangle { x: parent.width * 0.65; y: parent.height * 0.30 - 4px; width: 8px; height: 8px; background: Theme.accent_red; }
-                                        Rectangle { x: parent.width * 0.88; y: parent.height * 0.05 - 4px; width: 8px; height: 8px; background: Theme.accent_red; }
+                                        // Node Markers (Clickable & Draggable Handles)
+                                        // NODE 1
+                                        n1 := Rectangle {
+                                            x: graph_canvas.width * Math.max(0.0, Math.min(1.0, (pt1_temp - 30.0) / 70.0)) - 8px;
+                                            y: graph_canvas.height * Math.max(0.0, Math.min(1.0, 1.0 - (pt1_speed / 100.0))) - 8px;
+                                            width: 16px; height: 16px;
+                                            background: selected_curve_point == 1 ? #FFFFFF : Theme.accent_crimson;
+                                            border_width: 2px;
+                                            border_color: selected_curve_point == 1 ? Theme.accent_red : #FFFFFF;
 
-                                        // Live Temperature Beacon Line
+                                            TouchArea {
+                                                clicked => { selected_curve_point = 1; }
+                                                moved => {
+                                                    if (self.pressed) {
+                                                        selected_curve_point = 1;
+                                                        let new_s = Math.round(100.0 - (self.mouse-y + n1.y + 8px) * 100.0 / graph_canvas.height);
+                                                        pt1_speed = Math.max(0.0, Math.min(100.0, new_s * 1.0));
+                                                        let new_t = 30.0 + (self.mouse-x + n1.x + 8px) * 70.0 / graph_canvas.width;
+                                                        pt1_temp = Math.max(30.0, Math.min(pt2_temp - 2.0, new_t));
+                                                    }
+                                                }
+                                            }
+                                        }
+
+                                        // NODE 2
+                                        n2 := Rectangle {
+                                            x: graph_canvas.width * Math.max(0.0, Math.min(1.0, (pt2_temp - 30.0) / 70.0)) - 8px;
+                                            y: graph_canvas.height * Math.max(0.0, Math.min(1.0, 1.0 - (pt2_speed / 100.0))) - 8px;
+                                            width: 16px; height: 16px;
+                                            background: selected_curve_point == 2 ? #FFFFFF : Theme.accent_crimson;
+                                            border_width: 2px;
+                                            border_color: selected_curve_point == 2 ? Theme.accent_red : #FFFFFF;
+
+                                            TouchArea {
+                                                clicked => { selected_curve_point = 2; }
+                                                moved => {
+                                                    if (self.pressed) {
+                                                        selected_curve_point = 2;
+                                                        let new_s = Math.round(100.0 - (self.mouse-y + n2.y + 8px) * 100.0 / graph_canvas.height);
+                                                        pt2_speed = Math.max(0.0, Math.min(100.0, new_s * 1.0));
+                                                        let new_t = 30.0 + (self.mouse-x + n2.x + 8px) * 70.0 / graph_canvas.width;
+                                                        pt2_temp = Math.max(pt1_temp + 2.0, Math.min(pt3_temp - 2.0, new_t));
+                                                    }
+                                                }
+                                            }
+                                        }
+
+                                        // NODE 3
+                                        n3 := Rectangle {
+                                            x: graph_canvas.width * Math.max(0.0, Math.min(1.0, (pt3_temp - 30.0) / 70.0)) - 8px;
+                                            y: graph_canvas.height * Math.max(0.0, Math.min(1.0, 1.0 - (pt3_speed / 100.0))) - 8px;
+                                            width: 16px; height: 16px;
+                                            background: selected_curve_point == 3 ? #FFFFFF : Theme.accent_crimson;
+                                            border_width: 2px;
+                                            border_color: selected_curve_point == 3 ? Theme.accent_red : #FFFFFF;
+
+                                            TouchArea {
+                                                clicked => { selected_curve_point = 3; }
+                                                moved => {
+                                                    if (self.pressed) {
+                                                        selected_curve_point = 3;
+                                                        let new_s = Math.round(100.0 - (self.mouse-y + n3.y + 8px) * 100.0 / graph_canvas.height);
+                                                        pt3_speed = Math.max(0.0, Math.min(100.0, new_s * 1.0));
+                                                        let new_t = 30.0 + (self.mouse-x + n3.x + 8px) * 70.0 / graph_canvas.width;
+                                                        pt3_temp = Math.max(pt2_temp + 2.0, Math.min(pt4_temp - 2.0, new_t));
+                                                    }
+                                                }
+                                            }
+                                        }
+
+                                        // NODE 4
+                                        n4 := Rectangle {
+                                            x: graph_canvas.width * Math.max(0.0, Math.min(1.0, (pt4_temp - 30.0) / 70.0)) - 8px;
+                                            y: graph_canvas.height * Math.max(0.0, Math.min(1.0, 1.0 - (pt4_speed / 100.0))) - 8px;
+                                            width: 16px; height: 16px;
+                                            background: selected_curve_point == 4 ? #FFFFFF : Theme.accent_crimson;
+                                            border_width: 2px;
+                                            border_color: selected_curve_point == 4 ? Theme.accent_red : #FFFFFF;
+
+                                            TouchArea {
+                                                clicked => { selected_curve_point = 4; }
+                                                moved => {
+                                                    if (self.pressed) {
+                                                        selected_curve_point = 4;
+                                                        let new_s = Math.round(100.0 - (self.mouse-y + n4.y + 8px) * 100.0 / graph_canvas.height);
+                                                        pt4_speed = Math.max(0.0, Math.min(100.0, new_s * 1.0));
+                                                        let new_t = 30.0 + (self.mouse-x + n4.x + 8px) * 70.0 / graph_canvas.width;
+                                                        pt4_temp = Math.max(pt3_temp + 2.0, Math.min(pt5_temp - 2.0, new_t));
+                                                    }
+                                                }
+                                            }
+                                        }
+
+                                        // NODE 5
+                                        n5 := Rectangle {
+                                            x: graph_canvas.width * Math.max(0.0, Math.min(1.0, (pt5_temp - 30.0) / 70.0)) - 8px;
+                                            y: graph_canvas.height * Math.max(0.0, Math.min(1.0, 1.0 - (pt5_speed / 100.0))) - 8px;
+                                            width: 16px; height: 16px;
+                                            background: selected_curve_point == 5 ? #FFFFFF : Theme.accent_crimson;
+                                            border_width: 2px;
+                                            border_color: selected_curve_point == 5 ? Theme.accent_red : #FFFFFF;
+
+                                            TouchArea {
+                                                clicked => { selected_curve_point = 5; }
+                                                moved => {
+                                                    if (self.pressed) {
+                                                        selected_curve_point = 5;
+                                                        let new_s = Math.round(100.0 - (self.mouse-y + n5.y + 8px) * 100.0 / graph_canvas.height);
+                                                        pt5_speed = Math.max(0.0, Math.min(100.0, new_s * 1.0));
+                                                        let new_t = 30.0 + (self.mouse-x + n5.x + 8px) * 70.0 / graph_canvas.width;
+                                                        pt5_temp = Math.max(pt4_temp + 2.0, Math.min(100.0, new_t));
+                                                    }
+                                                }
+                                            }
+                                        }
+
+                                        // Live Temperature Laser Beacon Line
                                         Rectangle {
-                                            x: parent.width * Math.max(0.02, Math.min(0.98, (cpu_temp - 30.0) / 70.0));
+                                            x: graph_canvas.width * Math.max(0.01, Math.min(0.99, (active_sensor_temp - 30.0) / 70.0));
                                             width: 2px;
                                             height: parent.height;
                                             background: Theme.accent_red;
-                                            animate x { duration: 200ms; easing: ease-out; }
+                                            animate x { duration: 150ms; easing: ease-out; }
+                                        }
+
+                                        // Live Operating Intersecting Target Point
+                                        Rectangle {
+                                            x: graph_canvas.width * Math.max(0.01, Math.min(0.99, (active_sensor_temp - 30.0) / 70.0)) - 4px;
+                                            y: graph_canvas.height * Math.max(0.0, Math.min(1.0, 1.0 - (live_target_fan_speed * 1.0 / 100.0))) - 4px;
+                                            width: 10px; height: 10px;
+                                            background: Theme.accent_red;
+                                            border_radius: 5px;
+                                            border_width: 2px;
+                                            border_color: #FFFFFF;
                                         }
                                     }
 
                                     // X-Axis Temperature Scale Labels
                                     HorizontalBox {
-                                        x: 55px; y: parent.height - 20px;
+                                        x: 55px; y: parent.height - 22px;
                                         width: parent.width - 70px;
                                         alignment: space-between;
                                         Text { text: "30°C"; color: Theme.text_dim; font_size: 10px; font_weight: 700; }
@@ -1342,44 +1559,323 @@ export component AppWindow inherits Window {
                                     }
                                 }
 
-                                // Curve Quick Presets Row
+                                // POINT SELECTOR TABS
                                 HorizontalBox {
-                                    spacing: 12px;
+                                    spacing: 8px;
+                                    IconButton {
+                                        primary: selected_curve_point == 1;
+                                        horizontal_stretch: 1;
+                                        clicked => { selected_curve_point = 1; }
+                                        Text {
+                                            text: "PT 1: " + round(pt1_temp) + "°C ➔ " + round(pt1_speed) + "%";
+                                            font_size: 10px; font_weight: 800;
+                                            color: selected_curve_point == 1 ? Theme.bg_deep : Theme.text_main;
+                                            vertical_alignment: center;
+                                        }
+                                    }
+                                    IconButton {
+                                        primary: selected_curve_point == 2;
+                                        horizontal_stretch: 1;
+                                        clicked => { selected_curve_point = 2; }
+                                        Text {
+                                            text: "PT 2: " + round(pt2_temp) + "°C ➔ " + round(pt2_speed) + "%";
+                                            font_size: 10px; font_weight: 800;
+                                            color: selected_curve_point == 2 ? Theme.bg_deep : Theme.text_main;
+                                            vertical_alignment: center;
+                                        }
+                                    }
+                                    IconButton {
+                                        primary: selected_curve_point == 3;
+                                        horizontal_stretch: 1;
+                                        clicked => { selected_curve_point = 3; }
+                                        Text {
+                                            text: "PT 3: " + round(pt3_temp) + "°C ➔ " + round(pt3_speed) + "%";
+                                            font_size: 10px; font_weight: 800;
+                                            color: selected_curve_point == 3 ? Theme.bg_deep : Theme.text_main;
+                                            vertical_alignment: center;
+                                        }
+                                    }
+                                    IconButton {
+                                        primary: selected_curve_point == 4;
+                                        horizontal_stretch: 1;
+                                        clicked => { selected_curve_point = 4; }
+                                        Text {
+                                            text: "PT 4: " + round(pt4_temp) + "°C ➔ " + round(pt4_speed) + "%";
+                                            font_size: 10px; font_weight: 800;
+                                            color: selected_curve_point == 4 ? Theme.bg_deep : Theme.text_main;
+                                            vertical_alignment: center;
+                                        }
+                                    }
+                                    IconButton {
+                                        primary: selected_curve_point == 5;
+                                        horizontal_stretch: 1;
+                                        clicked => { selected_curve_point = 5; }
+                                        Text {
+                                            text: "PT 5: " + round(pt5_temp) + "°C ➔ " + round(pt5_speed) + "%";
+                                            font_size: 10px; font_weight: 800;
+                                            color: selected_curve_point == 5 ? Theme.bg_deep : Theme.text_main;
+                                            vertical_alignment: center;
+                                        }
+                                    }
+                                }
+
+                                // PRECISION POINT FINE-TUNER CARD
+                                Card {
+                                    background: Theme.bg_surface;
+                                    border_width: 1px;
+                                    border_color: Theme.border_active;
+                                    VerticalBox {
+                                        padding: 14px; spacing: 14px;
+                                        HorizontalBox {
+                                            alignment: space-between;
+                                            Text {
+                                                text: "PRECISION CONTROLS FOR POINT " + selected_curve_point;
+                                                font_size: 11px; font_weight: 800; color: Theme.accent_crimson;
+                                            }
+                                            Text {
+                                                text: "DRAG NODE ON GRAPH OR ADJUST SLIDERS & BUTTONS BELOW";
+                                                font_size: 9px; font_weight: 700; color: Theme.text_dim;
+                                            }
+                                        }
+
+                                        // POINT 1 CONTROLS
+                                        if selected_curve_point == 1 : VerticalBox {
+                                            spacing: 12px;
+                                            HorizontalBox {
+                                                alignment: space-between;
+                                                Text { text: "TARGET TEMPERATURE"; font_size: 10px; font_weight: 800; color: Theme.text_muted; vertical_alignment: center; }
+                                                Text { text: round(pt1_temp) + "°C"; font_size: 14px; font_weight: 900; color: Theme.text_main; vertical_alignment: center; }
+                                            }
+                                            HorizontalBox {
+                                                spacing: 8px;
+                                                IconButton { width: 34px; height: 26px; clicked => { pt1_temp = Math.max(30.0, pt1_temp - 1.0); } Text { text: "-1"; font_size: 10px; font_weight: 800; color: Theme.text_main; vertical_alignment: center; } }
+                                                CyberSlider { horizontal_stretch: 1; minimum: 30.0; maximum: pt2_temp - 2.0; value <=> pt1_temp; }
+                                                IconButton { width: 34px; height: 26px; clicked => { pt1_temp = Math.min(pt2_temp - 2.0, pt1_temp + 1.0); } Text { text: "+1"; font_size: 10px; font_weight: 800; color: Theme.text_main; vertical_alignment: center; } }
+                                            }
+
+                                            HorizontalBox {
+                                                alignment: space-between;
+                                                Text { text: "FAN SPEED"; font_size: 10px; font_weight: 800; color: Theme.text_muted; vertical_alignment: center; }
+                                                Text { text: round(pt1_speed) + "%"; font_size: 14px; font_weight: 900; color: Theme.text_main; vertical_alignment: center; }
+                                            }
+                                            HorizontalBox {
+                                                spacing: 8px;
+                                                IconButton { width: 34px; height: 26px; clicked => { pt1_speed = Math.max(0.0, pt1_speed - 5.0); } Text { text: "-5"; font_size: 10px; font_weight: 800; color: Theme.text_main; vertical_alignment: center; } }
+                                                CyberSlider { horizontal_stretch: 1; minimum: 0.0; maximum: 100.0; value <=> pt1_speed; }
+                                                IconButton { width: 34px; height: 26px; clicked => { pt1_speed = Math.min(100.0, pt1_speed + 5.0); } Text { text: "+5"; font_size: 10px; font_weight: 800; color: Theme.text_main; vertical_alignment: center; } }
+                                            }
+                                        }
+
+                                        // POINT 2 CONTROLS
+                                        if selected_curve_point == 2 : VerticalBox {
+                                            spacing: 12px;
+                                            HorizontalBox {
+                                                alignment: space-between;
+                                                Text { text: "TARGET TEMPERATURE"; font_size: 10px; font_weight: 800; color: Theme.text_muted; vertical_alignment: center; }
+                                                Text { text: round(pt2_temp) + "°C"; font_size: 14px; font_weight: 900; color: Theme.text_main; vertical_alignment: center; }
+                                            }
+                                            HorizontalBox {
+                                                spacing: 8px;
+                                                IconButton { width: 34px; height: 26px; clicked => { pt2_temp = Math.max(pt1_temp + 2.0, pt2_temp - 1.0); } Text { text: "-1"; font_size: 10px; font_weight: 800; color: Theme.text_main; vertical_alignment: center; } }
+                                                CyberSlider { horizontal_stretch: 1; minimum: pt1_temp + 2.0; maximum: pt3_temp - 2.0; value <=> pt2_temp; }
+                                                IconButton { width: 34px; height: 26px; clicked => { pt2_temp = Math.min(pt3_temp - 2.0, pt2_temp + 1.0); } Text { text: "+1"; font_size: 10px; font_weight: 800; color: Theme.text_main; vertical_alignment: center; } }
+                                            }
+
+                                            HorizontalBox {
+                                                alignment: space-between;
+                                                Text { text: "FAN SPEED"; font_size: 10px; font_weight: 800; color: Theme.text_muted; vertical_alignment: center; }
+                                                Text { text: round(pt2_speed) + "%"; font_size: 14px; font_weight: 900; color: Theme.text_main; vertical_alignment: center; }
+                                            }
+                                            HorizontalBox {
+                                                spacing: 8px;
+                                                IconButton { width: 34px; height: 26px; clicked => { pt2_speed = Math.max(0.0, pt2_speed - 5.0); } Text { text: "-5"; font_size: 10px; font_weight: 800; color: Theme.text_main; vertical_alignment: center; } }
+                                                CyberSlider { horizontal_stretch: 1; minimum: 0.0; maximum: 100.0; value <=> pt2_speed; }
+                                                IconButton { width: 34px; height: 26px; clicked => { pt2_speed = Math.min(100.0, pt2_speed + 5.0); } Text { text: "+5"; font_size: 10px; font_weight: 800; color: Theme.text_main; vertical_alignment: center; } }
+                                            }
+                                        }
+
+                                        // POINT 3 CONTROLS
+                                        if selected_curve_point == 3 : VerticalBox {
+                                            spacing: 12px;
+                                            HorizontalBox {
+                                                alignment: space-between;
+                                                Text { text: "TARGET TEMPERATURE"; font_size: 10px; font_weight: 800; color: Theme.text_muted; vertical_alignment: center; }
+                                                Text { text: round(pt3_temp) + "°C"; font_size: 14px; font_weight: 900; color: Theme.text_main; vertical_alignment: center; }
+                                            }
+                                            HorizontalBox {
+                                                spacing: 8px;
+                                                IconButton { width: 34px; height: 26px; clicked => { pt3_temp = Math.max(pt2_temp + 2.0, pt3_temp - 1.0); } Text { text: "-1"; font_size: 10px; font_weight: 800; color: Theme.text_main; vertical_alignment: center; } }
+                                                CyberSlider { horizontal_stretch: 1; minimum: pt2_temp + 2.0; maximum: pt4_temp - 2.0; value <=> pt3_temp; }
+                                                IconButton { width: 34px; height: 26px; clicked => { pt3_temp = Math.min(pt4_temp - 2.0, pt3_temp + 1.0); } Text { text: "+1"; font_size: 10px; font_weight: 800; color: Theme.text_main; vertical_alignment: center; } }
+                                            }
+
+                                            HorizontalBox {
+                                                alignment: space-between;
+                                                Text { text: "FAN SPEED"; font_size: 10px; font_weight: 800; color: Theme.text_muted; vertical_alignment: center; }
+                                                Text { text: round(pt3_speed) + "%"; font_size: 14px; font_weight: 900; color: Theme.text_main; vertical_alignment: center; }
+                                            }
+                                            HorizontalBox {
+                                                spacing: 8px;
+                                                IconButton { width: 34px; height: 26px; clicked => { pt3_speed = Math.max(0.0, pt3_speed - 5.0); } Text { text: "-5"; font_size: 10px; font_weight: 800; color: Theme.text_main; vertical_alignment: center; } }
+                                                CyberSlider { horizontal_stretch: 1; minimum: 0.0; maximum: 100.0; value <=> pt3_speed; }
+                                                IconButton { width: 34px; height: 26px; clicked => { pt3_speed = Math.min(100.0, pt3_speed + 5.0); } Text { text: "+5"; font_size: 10px; font_weight: 800; color: Theme.text_main; vertical_alignment: center; } }
+                                            }
+                                        }
+
+                                        // POINT 4 CONTROLS
+                                        if selected_curve_point == 4 : VerticalBox {
+                                            spacing: 12px;
+                                            HorizontalBox {
+                                                alignment: space-between;
+                                                Text { text: "TARGET TEMPERATURE"; font_size: 10px; font_weight: 800; color: Theme.text_muted; vertical_alignment: center; }
+                                                Text { text: round(pt4_temp) + "°C"; font_size: 14px; font_weight: 900; color: Theme.text_main; vertical_alignment: center; }
+                                            }
+                                            HorizontalBox {
+                                                spacing: 8px;
+                                                IconButton { width: 34px; height: 26px; clicked => { pt4_temp = Math.max(pt3_temp + 2.0, pt4_temp - 1.0); } Text { text: "-1"; font_size: 10px; font_weight: 800; color: Theme.text_main; vertical_alignment: center; } }
+                                                CyberSlider { horizontal_stretch: 1; minimum: pt3_temp + 2.0; maximum: pt5_temp - 2.0; value <=> pt4_temp; }
+                                                IconButton { width: 34px; height: 26px; clicked => { pt4_temp = Math.min(pt5_temp - 2.0, pt4_temp + 1.0); } Text { text: "+1"; font_size: 10px; font_weight: 800; color: Theme.text_main; vertical_alignment: center; } }
+                                            }
+
+                                            HorizontalBox {
+                                                alignment: space-between;
+                                                Text { text: "FAN SPEED"; font_size: 10px; font_weight: 800; color: Theme.text_muted; vertical_alignment: center; }
+                                                Text { text: round(pt4_speed) + "%"; font_size: 14px; font_weight: 900; color: Theme.text_main; vertical_alignment: center; }
+                                            }
+                                            HorizontalBox {
+                                                spacing: 8px;
+                                                IconButton { width: 34px; height: 26px; clicked => { pt4_speed = Math.max(0.0, pt4_speed - 5.0); } Text { text: "-5"; font_size: 10px; font_weight: 800; color: Theme.text_main; vertical_alignment: center; } }
+                                                CyberSlider { horizontal_stretch: 1; minimum: 0.0; maximum: 100.0; value <=> pt4_speed; }
+                                                IconButton { width: 34px; height: 26px; clicked => { pt4_speed = Math.min(100.0, pt4_speed + 5.0); } Text { text: "+5"; font_size: 10px; font_weight: 800; color: Theme.text_main; vertical_alignment: center; } }
+                                            }
+                                        }
+
+                                        // POINT 5 CONTROLS
+                                        if selected_curve_point == 5 : VerticalBox {
+                                            spacing: 12px;
+                                            HorizontalBox {
+                                                alignment: space-between;
+                                                Text { text: "TARGET TEMPERATURE"; font_size: 10px; font_weight: 800; color: Theme.text_muted; vertical_alignment: center; }
+                                                Text { text: round(pt5_temp) + "°C"; font_size: 14px; font_weight: 900; color: Theme.text_main; vertical_alignment: center; }
+                                            }
+                                            HorizontalBox {
+                                                spacing: 8px;
+                                                IconButton { width: 34px; height: 26px; clicked => { pt5_temp = Math.max(pt4_temp + 2.0, pt5_temp - 1.0); } Text { text: "-1"; font_size: 10px; font_weight: 800; color: Theme.text_main; vertical_alignment: center; } }
+                                                CyberSlider { horizontal_stretch: 1; minimum: pt4_temp + 2.0; maximum: 100.0; value <=> pt5_temp; }
+                                                IconButton { width: 34px; height: 26px; clicked => { pt5_temp = Math.min(100.0, pt5_temp + 1.0); } Text { text: "+1"; font_size: 10px; font_weight: 800; color: Theme.text_main; vertical_alignment: center; } }
+                                            }
+
+                                            HorizontalBox {
+                                                alignment: space-between;
+                                                Text { text: "FAN SPEED"; font_size: 10px; font_weight: 800; color: Theme.text_muted; vertical_alignment: center; }
+                                                Text { text: round(pt5_speed) + "%"; font_size: 14px; font_weight: 900; color: Theme.text_main; vertical_alignment: center; }
+                                            }
+                                            HorizontalBox {
+                                                spacing: 8px;
+                                                IconButton { width: 34px; height: 26px; clicked => { pt5_speed = Math.max(0.0, pt5_speed - 5.0); } Text { text: "-5"; font_size: 10px; font_weight: 800; color: Theme.text_main; vertical_alignment: center; } }
+                                                CyberSlider { horizontal_stretch: 1; minimum: 0.0; maximum: 100.0; value <=> pt5_speed; }
+                                                IconButton { width: 34px; height: 26px; clicked => { pt5_speed = Math.min(100.0, pt5_speed + 5.0); } Text { text: "+5"; font_size: 10px; font_weight: 800; color: Theme.text_main; vertical_alignment: center; } }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // CURVE QUICK PRESETS ROW
+                                HorizontalBox {
+                                    spacing: 10px;
                                     IconButton {
                                         primary: active_fan_curve_preset == "quiet";
                                         horizontal_stretch: 1;
                                         clicked => {
                                             active_fan_curve_preset = "quiet";
-                                            root.set_fan_speed(selected_fan_index, 35);
+                                            pt1_temp = 40.0; pt1_speed = 0.0;
+                                            pt2_temp = 55.0; pt2_speed = 25.0;
+                                            pt3_temp = 70.0; pt3_speed = 45.0;
+                                            pt4_temp = 82.0; pt4_speed = 70.0;
+                                            pt5_temp = 95.0; pt5_speed = 100.0;
                                         }
-                                        Text { text: "QUIET CURVE (35%)"; font_size: 10px; font_weight: 800; color: active_fan_curve_preset == "quiet" ? Theme.bg_deep : Theme.text_main; vertical_alignment: center; }
+                                        Text { text: "QUIET / ZERO-RPM"; font_size: 10px; font_weight: 800; color: active_fan_curve_preset == "quiet" ? Theme.bg_deep : Theme.text_main; vertical_alignment: center; }
                                     }
                                     IconButton {
                                         primary: active_fan_curve_preset == "balanced";
                                         horizontal_stretch: 1;
                                         clicked => {
                                             active_fan_curve_preset = "balanced";
-                                            root.set_fan_speed(selected_fan_index, 55);
+                                            pt1_temp = 35.0; pt1_speed = 25.0;
+                                            pt2_temp = 50.0; pt2_speed = 40.0;
+                                            pt3_temp = 65.0; pt3_speed = 60.0;
+                                            pt4_temp = 80.0; pt4_speed = 80.0;
+                                            pt5_temp = 92.0; pt5_speed = 100.0;
                                         }
-                                        Text { text: "BALANCED CURVE (55%)"; font_size: 10px; font_weight: 800; color: active_fan_curve_preset == "balanced" ? Theme.bg_deep : Theme.text_main; vertical_alignment: center; }
+                                        Text { text: "BALANCED"; font_size: 10px; font_weight: 800; color: active_fan_curve_preset == "balanced" ? Theme.bg_deep : Theme.text_main; vertical_alignment: center; }
                                     }
                                     IconButton {
                                         primary: active_fan_curve_preset == "aggressive";
                                         horizontal_stretch: 1;
                                         clicked => {
                                             active_fan_curve_preset = "aggressive";
-                                            root.set_fan_speed(selected_fan_index, 80);
+                                            pt1_temp = 30.0; pt1_speed = 40.0;
+                                            pt2_temp = 45.0; pt2_speed = 60.0;
+                                            pt3_temp = 60.0; pt3_speed = 80.0;
+                                            pt4_temp = 75.0; pt4_speed = 95.0;
+                                            pt5_temp = 85.0; pt5_speed = 100.0;
                                         }
-                                        Text { text: "AGGRESSIVE (80%)"; font_size: 10px; font_weight: 800; color: active_fan_curve_preset == "aggressive" ? Theme.bg_deep : Theme.text_main; vertical_alignment: center; }
+                                        Text { text: "AGGRESSIVE"; font_size: 10px; font_weight: 800; color: active_fan_curve_preset == "aggressive" ? Theme.bg_deep : Theme.text_main; vertical_alignment: center; }
                                     }
                                     IconButton {
                                         primary: active_fan_curve_preset == "max";
                                         horizontal_stretch: 1;
                                         clicked => {
                                             active_fan_curve_preset = "max";
-                                            root.set_fan_speed(selected_fan_index, 100);
+                                            pt1_temp = 30.0; pt1_speed = 100.0;
+                                            pt2_temp = 45.0; pt2_speed = 100.0;
+                                            pt3_temp = 60.0; pt3_speed = 100.0;
+                                            pt4_temp = 75.0; pt4_speed = 100.0;
+                                            pt5_temp = 85.0; pt5_speed = 100.0;
                                         }
                                         Text { text: "MAX COOLING (100%)"; font_size: 10px; font_weight: 800; color: active_fan_curve_preset == "max" ? Theme.bg_deep : Theme.text_main; vertical_alignment: center; }
+                                    }
+                                }
+
+                                // APPLY & RESET ACTION ROW
+                                HorizontalBox {
+                                    spacing: 12px;
+                                    IconButton {
+                                        primary: true;
+                                        horizontal_stretch: 2;
+                                        height: 40px;
+                                        clicked => {
+                                            root.apply_fan_curve(
+                                                selected_fan_index,
+                                                pt1_temp, Math.round(pt1_speed),
+                                                pt2_temp, Math.round(pt2_speed),
+                                                pt3_temp, Math.round(pt3_speed),
+                                                pt4_temp, Math.round(pt4_speed),
+                                                pt5_temp, Math.round(pt5_speed)
+                                            );
+                                        }
+                                        Text {
+                                            text: "APPLY FAN CURVE TO " + (selected_fan_index == 1 ? "CPU FAN (FAN 1)" : "GPU FAN (FAN 2)");
+                                            font_size: 11px;
+                                            font_weight: 900;
+                                            color: Theme.bg_deep;
+                                            vertical_alignment: center;
+                                        }
+                                    }
+                                    IconButton {
+                                        primary: false;
+                                        horizontal_stretch: 1;
+                                        height: 40px;
+                                        clicked => {
+                                            root.set_fan_auto(selected_fan_index);
+                                        }
+                                        Text {
+                                            text: "RESTORE FIRMWARE AUTO";
+                                            font_size: 11px;
+                                            font_weight: 800;
+                                            color: Theme.text_main;
+                                            vertical_alignment: center;
+                                        }
                                     }
                                 }
                             }

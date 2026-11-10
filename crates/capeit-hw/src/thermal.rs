@@ -500,6 +500,13 @@ impl ThermalProvider for LinuxThermalProvider {
         curves.insert(curve.fan_id.clone(), curve.clone());
         Ok(())
     }
+
+    async fn get_fan_curves(&self) -> HardwareResult<Vec<FanCurve>> {
+        let curves = self.fan_curves.read().map_err(|e| {
+            HardwareError::Internal(format!("Failed acquiring fan curve lock: {e}"))
+        })?;
+        Ok(curves.values().cloned().collect())
+    }
 }
 
 /// Helper: piecewise linear interpolation of fan speed % for a given temperature according to curve points.

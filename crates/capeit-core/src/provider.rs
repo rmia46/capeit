@@ -197,6 +197,11 @@ pub trait ThermalProvider: HardwareProvider {
             "Fan curve control not supported by provider".into(),
         ))
     }
+
+    /// Retrieve dynamic fan curves currently registered for cooling fans.
+    async fn get_fan_curves(&self) -> HardwareResult<Vec<FanCurve>> {
+        Ok(Vec::new())
+    }
 }
 
 /// Abstract battery power status, capacity, and charge threshold interface.

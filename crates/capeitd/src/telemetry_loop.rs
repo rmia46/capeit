@@ -90,6 +90,12 @@ impl TelemetryLoop {
         }
 
         if curves.is_empty() {
+            if let Ok(direct_curves) = thermal.get_fan_curves().await {
+                curves = direct_curves;
+            }
+        }
+
+        if curves.is_empty() {
             return;
         }
 

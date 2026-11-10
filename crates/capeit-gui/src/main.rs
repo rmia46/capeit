@@ -422,6 +422,26 @@ fn setup_callbacks(ui: &AppWindow, tx: mpsc::Sender<Command>) {
         });
     });
 
+    let h_fan_curve = ui.as_weak();
+    let tx_fan_curve = tx.clone();
+    ui.on_apply_fan_curve(move |fan_idx, t1, s1, t2, s2, t3, s3, t4, s4, t5, s5| {
+        if let Some(ui) = h_fan_curve.upgrade() {
+            ui.set_active_profile("manual".into());
+            show_toast(&ui, &format!("Applied custom fan curve to Fan {fan_idx}"), false);
+        }
+        let fan_id = fan_idx.to_string();
+        let sensor_source = if fan_idx == 1 { "cpu_package" } else { "gpu_core" };
+        let points = vec![
+            capeit_core::telemetry::CurvePoint::new(t1, s1.clamp(0, 100) as u8),
+            capeit_core::telemetry::CurvePoint::new(t2, s2.clamp(0, 100) as u8),
+            capeit_core::telemetry::CurvePoint::new(t3, s3.clamp(0, 100) as u8),
+            capeit_core::telemetry::CurvePoint::new(t4, s4.clamp(0, 100) as u8),
+            capeit_core::telemetry::CurvePoint::new(t5, s5.clamp(0, 100) as u8),
+        ];
+        let curve = capeit_core::telemetry::FanCurve::new(fan_id, sensor_source, points, 2.0);
+        let _ = tx_fan_curve.try_send(Command::SetFanCurve { curve });
+    });
+
     ui.on_open_link(|url| {
         let _ = std::process::Command::new("xdg-open")
             .arg(url.as_str())
