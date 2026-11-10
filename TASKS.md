@@ -22,5 +22,5 @@
 - [x] Ecosystem & competitor benchmark analysis ([Agent E Report](file:///data/rspace/codespace/projects/capeit/docs/research/EXISTING_PROJECTS.md))
 - [x] Rust architecture, security model, and packaging specification ([Agent F Report](file:///data/rspace/codespace/projects/capeit/docs/ARCHITECTURE.md))
 - [x] Physical validation on reference laptop (Acer Predator Helios Neo 16 / 14500HX / RTX 4050 / Linux 7.3)
-- [x] Complete documentation suite authored in `docs/` (22 comprehensive files)
+- [x] Complete documentation suite authored in `docs/` (28 comprehensive files including Fan Control Subsystem suite)
 - [x] Implementation roadmap formalized in GitHub Issues (#1–#6)

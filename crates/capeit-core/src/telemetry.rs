@@ -109,6 +109,9 @@ impl FanCurve {
         if points.len() < 2 {
             return Err("Fan curve must contain at least 2 control points.".to_string());
         }
+        if points.len() > 10 {
+            return Err("Fan curve cannot contain more than 10 control points.".to_string());
+        }
 
         for (idx, pt) in points.iter().enumerate() {
             if pt.temp_c < 30.0 || pt.temp_c > 100.0 {

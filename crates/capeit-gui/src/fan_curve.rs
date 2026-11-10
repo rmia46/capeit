@@ -164,6 +164,10 @@ impl FanCurveManager {
 
     /// Adds a new control point at (temp, speed) and sorts points.
     pub fn add_point(&mut self, temp: f32, speed: u8) -> Result<usize, String> {
+        if self.points.len() >= 10 {
+            return Err("Cannot add point: maximum of 10 control points reached.".to_string());
+        }
+
         let clamped_t = temp.clamp(30.0, 100.0).round();
         let clamped_s = speed.min(100);
 
@@ -364,7 +368,7 @@ mod tests {
 
         // Reload saved curve
         mgr.load_named_curve("My Custom Gaming Curve").unwrap();
-        assert_eq!(mgr.points.iter().any(|p| p.temp_c == 62.0), true);
+        assert!(mgr.points.iter().any(|p| p.temp_c == 62.0));
     }
 
     #[test]
@@ -373,7 +377,39 @@ mod tests {
         let heights = mgr.column_heights();
         assert_eq!(heights.len(), 36);
         for h in heights {
-            assert!(h >= 0.0 && h <= 1.0);
+            assert!((0.0..=1.0).contains(&h));
         }
+    }
+
+    #[test]
+    fn test_point_limits_and_numerical_updates() {
+        let mut mgr = FanCurveManager::new();
+        // Balanced starts with 5 points: 35, 50, 65, 80, 92
+        assert_eq!(mgr.points.len(), 5);
+
+        // Add 5 more points -> reaches max 10
+        mgr.add_point(40.0, 30).unwrap();
+        mgr.add_point(45.0, 35).unwrap();
+        mgr.add_point(55.0, 45).unwrap();
+        mgr.add_point(60.0, 50).unwrap();
+        mgr.add_point(70.0, 65).unwrap();
+        assert_eq!(mgr.points.len(), 10);
+        assert!(mgr.validate().is_ok());
+
+        // Attempting to add 11th point must fail
+        let err = mgr.add_point(75.0, 70);
+        assert!(err.is_err());
+        assert!(err.unwrap_err().contains("maximum of 10"));
+
+        // Test numerical update of selected point
+        mgr.selected_idx = 1; // point between 35 and 45
+        assert!(mgr.update_selected_point(42.0, 33).is_ok());
+        assert_eq!(mgr.points[1].temp_c, 42.0);
+        assert_eq!(mgr.points[1].speed_pct, 33);
+
+        // Attempt invalid update: violating monotonicity with preceding point
+        assert!(mgr.update_selected_point(34.0, 33).is_err());
+        // Attempt invalid update: violating monotonicity with succeeding point
+        assert!(mgr.update_selected_point(46.0, 33).is_err());
     }
 }

@@ -151,9 +151,26 @@ async fn test_thermal_provider_controllable_hwmon_pwm() {
     let fans = provider.get_fan_devices().await.unwrap();
     assert_eq!(fans[0].mode, capeit_core::telemetry::FanMode::Fixed(49)); // 127 * 100 / 255 = 49
 
-    // Set fan auto
+    // Register fan curve
+    let curve = capeit_core::telemetry::FanCurve::new(
+        "1",
+        "cpu_package",
+        vec![
+            capeit_core::telemetry::CurvePoint::new(40.0, 30),
+            capeit_core::telemetry::CurvePoint::new(80.0, 90),
+        ],
+        2.0,
+    );
+    provider.set_fan_curve(&curve).await.unwrap();
+    let curves = provider.get_fan_curves().await.unwrap();
+    assert_eq!(curves.len(), 1);
+    assert_eq!(curves[0].fan_id, "1");
+
+    // Set fan auto - verifies curve is cleared from registered curves
     provider.set_fan_auto(1).await.unwrap();
     assert_eq!(fs::read_to_string(hwmon0.join("pwm1_enable")).unwrap().trim(), "2");
+    let curves_after = provider.get_fan_curves().await.unwrap();
+    assert_eq!(curves_after.len(), 0);
 }
 
 #[tokio::test]

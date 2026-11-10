@@ -194,4 +194,16 @@ fn test_fan_curve_validation() {
         2.0,
     );
     assert!(equal_temps.validate().is_err());
+
+    // Invalid: more than 10 points
+    let eleven_pts = FanCurve::new(
+        "1",
+        "cpu_package",
+        (30..=40)
+            .map(|t| CurvePoint::new(t as f32 * 2.0, 50))
+            .collect(),
+        2.0,
+    );
+    assert_eq!(eleven_pts.points.len(), 11);
+    assert!(eleven_pts.validate().is_err());
 }

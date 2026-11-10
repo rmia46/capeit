@@ -668,6 +668,50 @@ async fn test_fan_commands_over_ipc() {
         other => panic!("Expected error for non-increasing temps, got {other:?}"),
     }
 
+    // 6b. SetFanCurve invalid (>10 points)
+    let invalid_curve_max = FanCurve::new(
+        "1",
+        "cpu_package",
+        (30..=40).map(|t| CurvePoint::new(t as f32 * 2.0, 50)).collect(),
+        2.0,
+    );
+    client
+        .send(ClientMessage::request(17, Command::SetFanCurve { curve: invalid_curve_max }))
+        .await
+        .expect("Failed to send >10 points SetFanCurve");
+    let resp = client.next().await.unwrap().unwrap();
+    match resp {
+        DaemonMessage::Response {
+            request_id: 17,
+            result: Err(e),
+        } => {
+            assert!(e.contains("more than 10"));
+        }
+        other => panic!("Expected error for >10 points, got {other:?}"),
+    }
+
+    // 6c. SetFanCurve invalid (duplicate temperatures)
+    let invalid_curve_dup = FanCurve::new(
+        "1",
+        "cpu_package",
+        vec![CurvePoint::new(50.0, 30), CurvePoint::new(50.0, 80)],
+        2.0,
+    );
+    client
+        .send(ClientMessage::request(18, Command::SetFanCurve { curve: invalid_curve_dup }))
+        .await
+        .expect("Failed to send duplicate temp SetFanCurve");
+    let resp = client.next().await.unwrap().unwrap();
+    match resp {
+        DaemonMessage::Response {
+            request_id: 18,
+            result: Err(e),
+        } => {
+            assert!(e.contains("strictly increasing"));
+        }
+        other => panic!("Expected error for duplicate temps, got {other:?}"),
+    }
+
     // 7. SetFanAuto restores firmware control
     client
         .send(ClientMessage::request(16, Command::SetFanAuto { fan_index: 1 }))
