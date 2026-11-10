@@ -119,3 +119,79 @@ fn test_fan_curve_interpolation_and_serde() {
     // FanMode
     assert_eq!(FanMode::default(), FanMode::Auto);
 }
+
+#[test]
+fn test_fan_curve_validation() {
+    use capeit_core::telemetry::{CurvePoint, FanCurve};
+
+    // Valid curve
+    let valid_curve = FanCurve::new(
+        "1",
+        "cpu_package",
+        vec![
+            CurvePoint::new(35.0, 20),
+            CurvePoint::new(55.0, 50),
+            CurvePoint::new(85.0, 100),
+        ],
+        2.0,
+    );
+    assert!(valid_curve.validate().is_ok());
+
+    // Invalid: less than 2 points
+    let one_pt = FanCurve::new(
+        "1",
+        "cpu_package",
+        vec![CurvePoint::new(50.0, 50)],
+        2.0,
+    );
+    assert!(one_pt.validate().is_err());
+
+    // Invalid: temp < 30
+    let temp_low = FanCurve::new(
+        "1",
+        "cpu_package",
+        vec![CurvePoint::new(25.0, 20), CurvePoint::new(60.0, 50)],
+        2.0,
+    );
+    assert!(temp_low.validate().is_err());
+
+    // Invalid: temp > 100
+    let temp_high = FanCurve::new(
+        "1",
+        "cpu_package",
+        vec![CurvePoint::new(40.0, 20), CurvePoint::new(105.0, 100)],
+        2.0,
+    );
+    assert!(temp_high.validate().is_err());
+
+    // Invalid: speed > 100
+    let speed_high = FanCurve::new(
+        "1",
+        "cpu_package",
+        vec![CurvePoint::new(40.0, 20), CurvePoint::new(80.0, 105)],
+        2.0,
+    );
+    assert!(speed_high.validate().is_err());
+
+    // Invalid: non-increasing temperatures
+    let non_increasing = FanCurve::new(
+        "1",
+        "cpu_package",
+        vec![
+            CurvePoint::new(40.0, 20),
+            CurvePoint::new(60.0, 50),
+            CurvePoint::new(55.0, 70),
+        ],
+        2.0,
+    );
+    assert!(non_increasing.validate().is_err());
+
+    // Invalid: equal temperatures
+    let equal_temps = FanCurve::new(
+        "1",
+        "cpu_package",
+        vec![CurvePoint::new(40.0, 20), CurvePoint::new(40.0, 50)],
+        2.0,
+    );
+    assert!(equal_temps.validate().is_err());
+}

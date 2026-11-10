@@ -451,6 +451,10 @@ impl ThermalProvider for LinuxThermalProvider {
     }
 
     async fn set_fan_auto(&self, fan_index: usize) -> HardwareResult<()> {
+        if let Ok(mut curves) = self.fan_curves.write() {
+            curves.retain(|k, v| k != &fan_index.to_string() && v.fan_id != fan_index.to_string());
+        }
+
         let fan = self
             .fans
             .iter()

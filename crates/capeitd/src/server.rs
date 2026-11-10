@@ -988,13 +988,8 @@ async fn handle_request(
             if let Err(e) = peer.check_tier2_mutation(&state.authorized_group) {
                 return DaemonMessage::error(req.request_id, e.to_string());
             }
-            for pt in &curve.points {
-                if pt.speed_pct > 100 {
-                    return DaemonMessage::error(
-                        req.request_id,
-                        format!("Fan curve point speed must be <= 100%, got {}%", pt.speed_pct),
-                    );
-                }
+            if let Err(e) = curve.validate() {
+                return DaemonMessage::error(req.request_id, format!("Invalid fan curve: {e}"));
             }
             if let Some(thermal) = &state.registry.thermal {
                 if let Err(e) = handle_actuation_result(thermal.set_fan_curve(&curve).await) {

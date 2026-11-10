@@ -434,3 +434,88 @@ async fn test_trailing_debouncer_coalescing() {
         "channel should be empty after trailing edge"
     );
 }
+
+#[test]
+fn test_advanced_fan_curve_editor_features() {
+    use capeit_gui::fan_curve::FanCurveManager;
+
+    let mut mgr = FanCurveManager::new();
+
+    // 1. Initial State: Balanced preset
+    assert_eq!(mgr.active_preset, "balanced");
+    assert_eq!(mgr.sensor_source, "cpu_package");
+    assert!(mgr.validate().is_ok());
+    assert_eq!(mgr.points.len(), 5);
+
+    // 2. Piecewise linear interpolation clamping
+    // Below lowest point (35°C, 25%)
+    assert_eq!(mgr.interpolate_speed(20.0), 25);
+    // Exact point (50°C, 40%)
+    assert_eq!(mgr.interpolate_speed(50.0), 40);
+    // Linear midpoint between 50°C (40%) and 65°C (60%) -> 57.5°C is halfway -> 50%
+    assert_eq!(mgr.interpolate_speed(57.5), 50);
+    // Above highest point (92°C, 100%)
+    assert_eq!(mgr.interpolate_speed(98.0), 100);
+
+    // 3. Sensor source assignment
+    mgr.sensor_source = "gpu_core".to_string();
+    assert_eq!(mgr.sensor_source, "gpu_core");
+    mgr.sensor_source = "max".to_string();
+    assert_eq!(mgr.sensor_source, "max");
+
+    // 4. Add Point via numerical inputs
+    let new_idx = mgr.add_point(72.0, 75).expect("valid point addition");
+    assert_eq!(mgr.points.len(), 6);
+    assert_eq!(mgr.points[new_idx].temp_c, 72.0);
+    assert_eq!(mgr.points[new_idx].speed_pct, 75);
+    assert!(mgr.validate().is_ok());
+
+    // 5. Drag point with neighbor clamping
+    // Point at index 1 is 50°C. Point 0 is 35°C, point 2 is 65°C.
+    // Try dragging point 1 below point 0
+    mgr.drag_point(1, 20.0, 50.0);
+    assert_eq!(mgr.points[1].temp_c, 36.0); // clamped to point 0 + 1.0
+    // Try dragging point 1 above point 2
+    mgr.drag_point(1, 80.0, 50.0);
+    assert_eq!(mgr.points[1].temp_c, 64.0); // clamped to point 2 - 1.0
+
+    // 6. Delete point down to minimum 2 points
+    while mgr.points.len() > 2 {
+        mgr.delete_point(0).expect("delete point");
+    }
+    assert_eq!(mgr.points.len(), 2);
+    // Deleting below 2 points must fail
+    assert!(mgr.delete_point(0).is_err());
+
+    // 7. Presets: Quiet, Balanced, Aggressive, Max
+    mgr.select_preset("quiet").unwrap();
+    assert_eq!(mgr.active_preset, "quiet");
+    assert_eq!(mgr.points[0].speed_pct, 0); // Zero-RPM
+
+    mgr.select_preset("aggressive").unwrap();
+    assert_eq!(mgr.active_preset, "aggressive");
+    assert_eq!(mgr.points[0].speed_pct, 40);
+
+    mgr.select_preset("max").unwrap();
+    assert_eq!(mgr.active_preset, "max");
+    assert_eq!(mgr.interpolate_speed(40.0), 100);
+
+    // 8. Custom curve naming & saving
+    mgr.select_preset("balanced").unwrap();
+    mgr.add_point(60.0, 50).unwrap();
+    mgr.save_named_curve("My Silent RTX Curve").unwrap();
+    assert!(mgr.saved_curves.contains_key("My Silent RTX Curve"));
+
+    mgr.select_preset("max").unwrap();
+    assert_eq!(mgr.interpolate_speed(30.0), 100);
+
+    mgr.load_named_curve("My Silent RTX Curve").unwrap();
+    assert_eq!(mgr.active_preset, "my silent rtx curve");
+    assert!(mgr.points.iter().any(|p| p.temp_c == 60.0));
+
+    // 9. Proto conversion
+    let proto_curve = mgr.to_proto_fan_curve("2");
+    assert_eq!(proto_curve.fan_id, "2");
+    assert_eq!(proto_curve.sensor_source, "max");
+    assert!(proto_curve.validate().is_ok());
+}

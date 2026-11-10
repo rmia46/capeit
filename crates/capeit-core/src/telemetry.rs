@@ -94,6 +94,55 @@ impl FanCurve {
 
         sorted[0].speed_pct.min(100)
     }
+
+    /// Validates the fan curve constraints:
+    /// - Temperature values within supported sensor range (30°C - 100°C).
+    /// - Fan speed within 0% - 100%.
+    /// - Temperature points strictly increasing.
+    /// - Curves must contain >= 2 points.
+    pub fn validate(&self) -> Result<(), String> {
+        Self::validate_points(&self.points)
+    }
+
+    /// Validates a list of curve points against fan curve constraints.
+    pub fn validate_points(points: &[CurvePoint]) -> Result<(), String> {
+        if points.len() < 2 {
+            return Err("Fan curve must contain at least 2 control points.".to_string());
+        }
+
+        for (idx, pt) in points.iter().enumerate() {
+            if pt.temp_c < 30.0 || pt.temp_c > 100.0 {
+                return Err(format!(
+                    "Point {} temperature ({:.1}°C) must be within sensor range 30°C - 100°C.",
+                    idx + 1,
+                    pt.temp_c
+                ));
+            }
+            if pt.speed_pct > 100 {
+                return Err(format!(
+                    "Point {} fan speed ({}%) must be between 0% and 100%.",
+                    idx + 1,
+                    pt.speed_pct
+                ));
+            }
+        }
+
+        for i in 0..(points.len() - 1) {
+            let p1 = &points[i];
+            let p2 = &points[i + 1];
+            if p2.temp_c <= p1.temp_c {
+                return Err(format!(
+                    "Curve temperatures must be strictly increasing: point {} ({:.1}°C) <= point {} ({:.1}°C).",
+                    i + 2,
+                    p2.temp_c,
+                    i + 1,
+                    p1.temp_c
+                ));
+            }
+        }
+
+        Ok(())
+    }
 }
 
 /// Hardware fan operating mode.

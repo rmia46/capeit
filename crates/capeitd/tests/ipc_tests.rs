@@ -602,6 +602,86 @@ async fn test_fan_commands_over_ipc() {
         other => panic!("Expected CommandOutput::Empty, got {other:?}"),
     }
 
+    // 4. SetFanCurve invalid (single point < 2)
+    let invalid_curve_len = FanCurve::new(
+        "1",
+        "cpu_package",
+        vec![CurvePoint::new(50.0, 50)],
+        2.0,
+    );
+    client
+        .send(ClientMessage::request(13, Command::SetFanCurve { curve: invalid_curve_len }))
+        .await
+        .expect("Failed to send invalid SetFanCurve");
+    let resp = client.next().await.unwrap().unwrap();
+    match resp {
+        DaemonMessage::Response {
+            request_id: 13,
+            result: Err(e),
+        } => {
+            assert!(e.contains("at least 2 control points"));
+        }
+        other => panic!("Expected error for <2 points curve, got {other:?}"),
+    }
+
+    // 5. SetFanCurve invalid (temp < 30)
+    let invalid_curve_temp = FanCurve::new(
+        "1",
+        "gpu_core",
+        vec![CurvePoint::new(20.0, 30), CurvePoint::new(70.0, 80)],
+        2.0,
+    );
+    client
+        .send(ClientMessage::request(14, Command::SetFanCurve { curve: invalid_curve_temp }))
+        .await
+        .expect("Failed to send invalid temp SetFanCurve");
+    let resp = client.next().await.unwrap().unwrap();
+    match resp {
+        DaemonMessage::Response {
+            request_id: 14,
+            result: Err(e),
+        } => {
+            assert!(e.contains("30°C - 100°C"));
+        }
+        other => panic!("Expected error for <30C temp, got {other:?}"),
+    }
+
+    // 6. SetFanCurve invalid (non-increasing temperatures)
+    let invalid_curve_order = FanCurve::new(
+        "1",
+        "max",
+        vec![CurvePoint::new(50.0, 30), CurvePoint::new(45.0, 80)],
+        2.0,
+    );
+    client
+        .send(ClientMessage::request(15, Command::SetFanCurve { curve: invalid_curve_order }))
+        .await
+        .expect("Failed to send invalid order SetFanCurve");
+    let resp = client.next().await.unwrap().unwrap();
+    match resp {
+        DaemonMessage::Response {
+            request_id: 15,
+            result: Err(e),
+        } => {
+            assert!(e.contains("strictly increasing"));
+        }
+        other => panic!("Expected error for non-increasing temps, got {other:?}"),
+    }
+
+    // 7. SetFanAuto restores firmware control
+    client
+        .send(ClientMessage::request(16, Command::SetFanAuto { fan_index: 1 }))
+        .await
+        .expect("Failed to send SetFanAuto");
+    let resp = client.next().await.unwrap().unwrap();
+    match resp {
+        DaemonMessage::Response {
+            request_id: 16,
+            result: Ok(CommandOutput::Empty),
+        } => {}
+        other => panic!("Expected CommandOutput::Empty for SetFanAuto, got {other:?}"),
+    }
+
     cancel_token.cancel();
     let _ = server_handle.await;
 }

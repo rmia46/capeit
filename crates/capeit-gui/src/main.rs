@@ -2,6 +2,7 @@ use anyhow::{Context, Result};
 use futures::{SinkExt, StreamExt};
 use slint::{ComponentHandle, VecModel};
 use std::rc::Rc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::sync::mpsc;
 use tracing::{error, info, warn};
@@ -16,8 +17,9 @@ use capeit_gui::bridge::{
     subscribe_telemetry, DebounceTarget, TelemetryCache, TrailingDebouncer,
 };
 use capeit_gui::conversion::build_power_profile;
+use capeit_gui::fan_curve::FanCurveManager;
 use capeit_gui::sys_info::{check_service_conflicts, fetch_inxi_data};
-use capeit_gui::{AppWindow, PowerProfileUI};
+use capeit_gui::{AppWindow, FanPointUI, PowerProfileUI};
 
 #[tokio::main]
 async fn main() -> Result<()> {
@@ -34,10 +36,12 @@ async fn main() -> Result<()> {
     let ui = AppWindow::new().context("Failed to initialize Slint AppWindow")?;
     let (cmd_tx, mut cmd_rx) = mpsc::channel::<Command>(64);
 
-    setup_callbacks(&ui, cmd_tx.clone());
+    let fan_mgr = Arc::new(Mutex::new(FanCurveManager::new()));
+    setup_callbacks(&ui, cmd_tx.clone(), fan_mgr.clone());
 
     let socket_path = get_socket_path();
     let net_ui_handle = ui.as_weak();
+    let fan_mgr_stream = fan_mgr.clone();
 
     // 1. Daemon IPC Connection & Streaming Task
     tokio::spawn(async move {
@@ -154,9 +158,14 @@ async fn main() -> Result<()> {
                                                 if diff.has_changes() {
                                                     telemetry_cache.update(&snapshot);
                                                     let h = net_ui_handle.clone();
+                                                    let fan_mgr_clone = fan_mgr_stream.clone();
                                                     let _ = slint::invoke_from_event_loop(move || {
                                                         if let Some(ui) = h.upgrade() {
                                                             TelemetryCache::apply_diff_to_ui(&ui, &snapshot, &diff);
+                                                            if let Ok(mgr) = fan_mgr_clone.lock() {
+                                                                let sensor_temp = ui.get_active_sensor_temp();
+                                                                ui.set_live_target_fan_speed(mgr.interpolate_speed(sensor_temp) as i32);
+                                                            }
                                                         }
                                                     });
                                                 }
@@ -263,7 +272,14 @@ async fn main() -> Result<()> {
     Ok(())
 }
 
-fn setup_callbacks(ui: &AppWindow, tx: mpsc::Sender<Command>) {
+fn setup_callbacks(
+    ui: &AppWindow,
+    tx: mpsc::Sender<Command>,
+    fan_mgr: Arc<Mutex<FanCurveManager>>,
+) {
+    if let Ok(mgr) = fan_mgr.lock() {
+        sync_fan_curve_to_ui(ui, &mgr);
+    }
     let h_apply = ui.as_weak();
     let tx_apply = tx.clone();
     ui.on_apply_profile(move |name| {
@@ -415,31 +431,289 @@ fn setup_callbacks(ui: &AppWindow, tx: mpsc::Sender<Command>) {
         });
     });
 
+    // Fan Control: Auto Mode
     let tx_fan_auto = tx.clone();
+    let h_fan_auto = ui.as_weak();
     ui.on_set_fan_auto(move |fan_idx| {
         let _ = tx_fan_auto.try_send(Command::SetFanAuto {
             fan_index: fan_idx as usize,
         });
+        if let Some(ui) = h_fan_auto.upgrade() {
+            show_toast(
+                &ui,
+                &format!("Restored Fan {fan_idx} to automated firmware control"),
+                false,
+            );
+        }
     });
 
-    let h_fan_curve = ui.as_weak();
-    let tx_fan_curve = tx.clone();
-    ui.on_apply_fan_curve(move |fan_idx, t1, s1, t2, s2, t3, s3, t4, s4, t5, s5| {
-        if let Some(ui) = h_fan_curve.upgrade() {
-            ui.set_active_profile("manual".into());
-            show_toast(&ui, &format!("Applied custom fan curve to Fan {fan_idx}"), false);
+    // 1. Point Selection
+    let h_sel = ui.as_weak();
+    let m_sel = fan_mgr.clone();
+    ui.on_select_curve_point(move |idx| {
+        if let Some(ui) = h_sel.upgrade() {
+            if let Ok(mut mgr) = m_sel.lock() {
+                if (idx as usize) < mgr.points.len() {
+                    mgr.selected_idx = idx as usize;
+                    sync_fan_curve_to_ui(&ui, &mgr);
+                }
+            }
         }
-        let fan_id = fan_idx.to_string();
-        let sensor_source = if fan_idx == 1 { "cpu_package" } else { "gpu_core" };
-        let points = vec![
-            capeit_core::telemetry::CurvePoint::new(t1, s1.clamp(0, 100) as u8),
-            capeit_core::telemetry::CurvePoint::new(t2, s2.clamp(0, 100) as u8),
-            capeit_core::telemetry::CurvePoint::new(t3, s3.clamp(0, 100) as u8),
-            capeit_core::telemetry::CurvePoint::new(t4, s4.clamp(0, 100) as u8),
-            capeit_core::telemetry::CurvePoint::new(t5, s5.clamp(0, 100) as u8),
-        ];
-        let curve = capeit_core::telemetry::FanCurve::new(fan_id, sensor_source, points, 2.0);
-        let _ = tx_fan_curve.try_send(Command::SetFanCurve { curve });
+    });
+
+    // 2. Canvas Pointer Down (Select existing or add new point)
+    let h_down = ui.as_weak();
+    let m_down = fan_mgr.clone();
+    ui.on_canvas_pointer_down(move |click_t, click_s| {
+        if let Some(ui) = h_down.upgrade() {
+            if let Ok(mut mgr) = m_down.lock() {
+                if let Some(closest) = mgr.find_closest_point(click_t, click_s) {
+                    mgr.selected_idx = closest;
+                } else {
+                    let _ = mgr.add_point(click_t, click_s.round().clamp(0.0, 100.0) as u8);
+                }
+                sync_fan_curve_to_ui(&ui, &mgr);
+            }
+        }
+    });
+
+    // 3. Canvas Dragged (Smooth dragging of selected point)
+    let h_drag = ui.as_weak();
+    let m_drag = fan_mgr.clone();
+    ui.on_canvas_dragged(move |drag_t, drag_s| {
+        if let Some(ui) = h_drag.upgrade() {
+            if let Ok(mut mgr) = m_drag.lock() {
+                let idx = mgr.selected_idx;
+                mgr.drag_point(idx, drag_t, drag_s);
+                sync_fan_curve_to_ui(&ui, &mgr);
+            }
+        }
+    });
+
+    // 4. Add Curve Point from Coordinates
+    let h_add = ui.as_weak();
+    let m_add = fan_mgr.clone();
+    ui.on_add_curve_point(move |temp, speed| {
+        if let Some(ui) = h_add.upgrade() {
+            if let Ok(mut mgr) = m_add.lock() {
+                if let Err(e) = mgr.add_point(temp, speed.round().clamp(0.0, 100.0) as u8) {
+                    show_toast(&ui, &e, true);
+                }
+                sync_fan_curve_to_ui(&ui, &mgr);
+            }
+        }
+    });
+
+    // 5. Add Point from Input Strings
+    let h_add_in = ui.as_weak();
+    let m_add_in = fan_mgr.clone();
+    ui.on_add_point_from_inputs(move |t_str, s_str| {
+        if let Some(ui) = h_add_in.upgrade() {
+            if let Ok(mut mgr) = m_add_in.lock() {
+                let t_res = t_str.trim().parse::<f32>();
+                let s_res = s_str.trim().parse::<f32>();
+                match (t_res, s_res) {
+                    (Ok(t), Ok(s)) => {
+                        if let Err(e) = mgr.add_point(t, s.round().clamp(0.0, 100.0) as u8) {
+                            show_toast(&ui, &e, true);
+                        } else {
+                            show_toast(
+                                &ui,
+                                &format!("Added control point at {t:.0}°C, {s:.0}%"),
+                                false,
+                            );
+                        }
+                    }
+                    _ => {
+                        show_toast(
+                            &ui,
+                            "Please enter valid numeric temperature and speed values.",
+                            true,
+                        );
+                    }
+                }
+                sync_fan_curve_to_ui(&ui, &mgr);
+            }
+        }
+    });
+
+    // 6. Delete Point
+    let h_del = ui.as_weak();
+    let m_del = fan_mgr.clone();
+    ui.on_delete_curve_point(move |idx| {
+        if let Some(ui) = h_del.upgrade() {
+            if let Ok(mut mgr) = m_del.lock() {
+                if let Err(e) = mgr.delete_point(idx as usize) {
+                    show_toast(&ui, &e, true);
+                } else {
+                    show_toast(&ui, &format!("Deleted control point {}", idx + 1), false);
+                }
+                sync_fan_curve_to_ui(&ui, &mgr);
+            }
+        }
+    });
+
+    // 7. Update Selected Point Temperature
+    let h_upt = ui.as_weak();
+    let m_upt = fan_mgr.clone();
+    ui.on_update_selected_point_temp(move |temp| {
+        if let Some(ui) = h_upt.upgrade() {
+            if let Ok(mut mgr) = m_upt.lock() {
+                let speed = mgr.points.get(mgr.selected_idx).map(|p| p.speed_pct).unwrap_or(50);
+                let _ = mgr.update_selected_point(temp, speed);
+                sync_fan_curve_to_ui(&ui, &mgr);
+            }
+        }
+    });
+
+    // 8. Update Selected Point Speed
+    let h_ups = ui.as_weak();
+    let m_ups = fan_mgr.clone();
+    ui.on_update_selected_point_speed(move |speed| {
+        if let Some(ui) = h_ups.upgrade() {
+            if let Ok(mut mgr) = m_ups.lock() {
+                let temp = mgr.points.get(mgr.selected_idx).map(|p| p.temp_c).unwrap_or(50.0);
+                let _ = mgr.update_selected_point(temp, speed.round().clamp(0.0, 100.0) as u8);
+                sync_fan_curve_to_ui(&ui, &mgr);
+            }
+        }
+    });
+
+    // 9. Apply Selected Point Edits (from LineEdits)
+    let h_apply_pt = ui.as_weak();
+    let m_apply_pt = fan_mgr.clone();
+    ui.on_apply_selected_point_edits(move |t_str, s_str| {
+        if let Some(ui) = h_apply_pt.upgrade() {
+            if let Ok(mut mgr) = m_apply_pt.lock() {
+                let t_res = t_str.trim().parse::<f32>();
+                let s_res = s_str.trim().parse::<f32>();
+                match (t_res, s_res) {
+                    (Ok(t), Ok(s)) => {
+                        if let Err(e) = mgr.update_selected_point(t, s.round().clamp(0.0, 100.0) as u8) {
+                            show_toast(&ui, &e, true);
+                        } else {
+                            show_toast(&ui, "Point coordinates updated", false);
+                        }
+                    }
+                    _ => {
+                        show_toast(
+                            &ui,
+                            "Please enter valid numeric temperature and speed values.",
+                            true,
+                        );
+                    }
+                }
+                sync_fan_curve_to_ui(&ui, &mgr);
+            }
+        }
+    });
+
+    // 10. Select Preset
+    let h_pre = ui.as_weak();
+    let m_pre = fan_mgr.clone();
+    ui.on_select_fan_preset(move |name| {
+        if let Some(ui) = h_pre.upgrade() {
+            if let Ok(mut mgr) = m_pre.lock() {
+                let name_str = name.to_string();
+                if let Err(e) = mgr.select_preset(&name_str) {
+                    show_toast(&ui, &e, true);
+                } else {
+                    show_toast(&ui, &format!("Switched to {name_str} fan profile"), false);
+                }
+                sync_fan_curve_to_ui(&ui, &mgr);
+            }
+        }
+    });
+
+    // 11. Reset Fan Curve
+    let h_rst = ui.as_weak();
+    let m_rst = fan_mgr.clone();
+    ui.on_reset_fan_curve(move || {
+        if let Some(ui) = h_rst.upgrade() {
+            if let Ok(mut mgr) = m_rst.lock() {
+                let _ = mgr.select_preset("balanced");
+                sync_fan_curve_to_ui(&ui, &mgr);
+                show_toast(&ui, "Reset fan curve to default Balanced curve", false);
+            }
+        }
+    });
+
+    // 12. Save Named Curve
+    let h_save = ui.as_weak();
+    let m_save = fan_mgr.clone();
+    ui.on_save_named_curve(move |name| {
+        if let Some(ui) = h_save.upgrade() {
+            if let Ok(mut mgr) = m_save.lock() {
+                let name_str = name.trim().to_string();
+                if let Err(e) = mgr.save_named_curve(&name_str) {
+                    show_toast(&ui, &e, true);
+                } else {
+                    show_toast(&ui, &format!("Saved custom fan curve '{name_str}'"), false);
+                }
+                sync_fan_curve_to_ui(&ui, &mgr);
+            }
+        }
+    });
+
+    // 13. Load Named Curve
+    let h_load = ui.as_weak();
+    let m_load = fan_mgr.clone();
+    ui.on_load_named_curve(move |name| {
+        if let Some(ui) = h_load.upgrade() {
+            if let Ok(mut mgr) = m_load.lock() {
+                let name_str = name.to_string();
+                if let Err(e) = mgr.load_named_curve(&name_str) {
+                    show_toast(&ui, &e, true);
+                } else {
+                    show_toast(&ui, &format!("Loaded fan curve '{name_str}'"), false);
+                }
+                sync_fan_curve_to_ui(&ui, &mgr);
+            }
+        }
+    });
+
+    // 14. Set Sensor Source
+    let h_src = ui.as_weak();
+    let m_src = fan_mgr.clone();
+    ui.on_set_sensor_source(move |source| {
+        if let Some(ui) = h_src.upgrade() {
+            if let Ok(mut mgr) = m_src.lock() {
+                mgr.sensor_source = source.to_string();
+                sync_fan_curve_to_ui(&ui, &mgr);
+                show_toast(
+                    &ui,
+                    &format!("Temperature sensor source set to {source}"),
+                    false,
+                );
+            }
+        }
+    });
+
+    // 15. Apply Fan Curve
+    let h_fan_curve = ui.as_weak();
+    let m_apply = fan_mgr.clone();
+    let tx_fan_curve = tx.clone();
+    ui.on_apply_fan_curve(move |fan_idx, sensor_source| {
+        if let Some(ui) = h_fan_curve.upgrade() {
+            if let Ok(mut mgr) = m_apply.lock() {
+                mgr.sensor_source = sensor_source.to_string();
+                if let Err(e) = mgr.validate() {
+                    show_toast(&ui, &format!("Validation error: {e}"), true);
+                    return;
+                }
+                let curve = mgr.to_proto_fan_curve(&fan_idx.to_string());
+                let _ = tx_fan_curve.try_send(Command::SetFanCurve { curve });
+                ui.set_active_profile("manual".into());
+                show_toast(
+                    &ui,
+                    &format!(
+                        "Applied custom fan curve to Fan {fan_idx} (source: {sensor_source})"
+                    ),
+                    false,
+                );
+                sync_fan_curve_to_ui(&ui, &mgr);
+            }
+        }
     });
 
     ui.on_open_link(|url| {
@@ -593,4 +867,49 @@ fn update_fans_ui(ui: &AppWindow, fans: &[capeit_core::telemetry::FanDevice]) {
             }
         }
     }
+}
+
+fn sync_fan_curve_to_ui(ui: &AppWindow, mgr: &FanCurveManager) {
+    let ui_points: Vec<FanPointUI> = mgr
+        .points
+        .iter()
+        .map(|p| FanPointUI {
+            temp: p.temp_c,
+            speed: p.speed_pct as f32,
+        })
+        .collect();
+    ui.set_fan_curve_points(Rc::new(VecModel::from(ui_points)).into());
+    ui.set_selected_point_idx(mgr.selected_idx as i32);
+
+    if let Some(pt) = mgr.points.get(mgr.selected_idx) {
+        ui.set_selected_temp(pt.temp_c);
+        ui.set_selected_speed(pt.speed_pct as f32);
+        ui.set_selected_temp_text(format!("{:.0}", pt.temp_c).into());
+        ui.set_selected_speed_text(format!("{}", pt.speed_pct).into());
+    }
+
+    let heights = mgr.column_heights();
+    ui.set_curve_column_heights(Rc::new(VecModel::from(heights)).into());
+
+    match mgr.validate() {
+        Ok(()) => {
+            ui.set_curve_is_valid(true);
+            ui.set_curve_validation_msg("".into());
+        }
+        Err(e) => {
+            ui.set_curve_is_valid(false);
+            ui.set_curve_validation_msg(e.into());
+        }
+    }
+
+    ui.set_active_fan_curve_preset(mgr.active_preset.clone().into());
+    ui.set_selected_sensor_source(mgr.sensor_source.clone().into());
+
+    let sensor_temp = ui.get_active_sensor_temp();
+    ui.set_live_target_fan_speed(mgr.interpolate_speed(sensor_temp) as i32);
+
+    let mut saved_names: Vec<slint::SharedString> =
+        mgr.saved_curves.keys().map(|k| k.as_str().into()).collect();
+    saved_names.sort();
+    ui.set_saved_curve_names(Rc::new(VecModel::from(saved_names)).into());
 }
