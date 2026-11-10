@@ -3,25 +3,25 @@ export global Theme {
     out property <color> bg_card: #0D1117;
     out property <color> bg_sidebar: #090C10;
     out property <color> bg_surface: #161B22;
-    out property <color> border_color: #2E080A;
-    out property <color> border_muted: #30363D;
-    out property <color> border_active: #FF1E27;
-    out property <color> accent_red: #FF1E27;
-    out property <color> accent_crimson: #FF4757;
-    out property <color> accent_glow: #3D0A0E;
-    out property <color> text_main: #FFFFFF;
+    out property <color> border_color: #1F1214;
+    out property <color> border_muted: #2A3038;
+    out property <color> border_active: #C52838;
+    out property <color> accent_red: #C52838;
+    out property <color> accent_crimson: #D94452;
+    out property <color> accent_glow: #240A0D;
+    out property <color> text_main: #ECEFF4;
     out property <color> text_muted: #8B949E;
     out property <color> text_dim: #484F58;
-    out property <color> success: #00FF88;
-    out property <color> warning: #FFB800;
-    out property <color> error: #FF1E27;
+    out property <color> success: #10B981;
+    out property <color> warning: #F59E0B;
+    out property <color> error: #C52838;
     out property <length> radius: 0px;
 
     // Backwards-compatible aliases
-    out property <color> accent_cyan: #FF1E27;
-    out property <color> accent_blue: #FF4757;
+    out property <color> accent_cyan: #C52838;
+    out property <color> accent_blue: #D94452;
     out property <brush> card_gradient: #0D1117;
-    out property <brush> accent_gradient: #FF1E27;
+    out property <brush> accent_gradient: #C52838;
     out property <brush> overlay_bg: #05070Aee;
 }
 
@@ -34,5 +34,6 @@ export struct PowerProfileUI {
     p_long: int,
     epp: string,
     platform_profile: string,
+    fan_mode: string,
     is_system: bool,
 }

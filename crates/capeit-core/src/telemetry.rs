@@ -185,6 +185,8 @@ pub struct TelemetrySnapshot {
 
     // Fans & Platform
     pub platform_profile: String,
+    #[serde(default)]
+    pub available_platform_profiles: Vec<String>,
     pub fan_speeds_rpm: Vec<(String, u32)>,
 
     // Battery

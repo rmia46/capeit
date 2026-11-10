@@ -51,8 +51,8 @@ export component AppWindow inherits Window {
     in property <string> uptime: "";
     in property <string> kernel: "";
     in property <bool> ac_connected: true;
-    in property <string> active_profile: "balanced";
-    in property <string> platform_profile: "balanced";
+    in-out property <string> active_profile: "balanced";
+    in-out property <string> platform_profile: "balanced";
     in property <bool> is_throttled: false;
     in property <bool> gpu_is_suspended: false;
 
@@ -81,6 +81,7 @@ export component AppWindow inherits Window {
 
     // Profiles
     in property <[PowerProfileUI]> power_profiles: [];
+    in property <[string]> available_platform_profiles: ["low-power", "quiet", "balanced", "balanced-performance", "performance"];
 
     // Navigation & UI State
     in-out property <int> active_side: 0;
@@ -94,6 +95,8 @@ export component AppWindow inherits Window {
     property <string> current_pl1: "35";
     property <string> current_pl2: "30";
     property <string> current_platform: "balanced";
+    property <string> current_fan_mode: "Auto";
+    property <string> active_fan_curve_preset: "balanced";
 
     // Validation State for Profile Modal
     property <string> modal_error: "";
@@ -234,20 +237,24 @@ export component AppWindow inherits Window {
                         IconDisplay { icon: IconSet.SlidersHorizontal; stroke: active_side == 1 ? Theme.accent_red : Theme.text_main; size: 20px; }
                     }
                     NavBtn {
-                        text: "Manual Tune"; active: active_side == 2; clicked => { active_side = 2 }
-                        IconDisplay { icon: IconSet.Sliders; stroke: active_side == 2 ? Theme.accent_red : Theme.text_main; size: 20px; }
+                        text: "Fan Control"; active: active_side == 2; clicked => { active_side = 2 }
+                        IconDisplay { icon: IconSet.Fan; stroke: active_side == 2 ? Theme.accent_red : Theme.text_main; size: 20px; }
                     }
                     NavBtn {
-                        text: "Battery & Power"; active: active_side == 3; clicked => { active_side = 3 }
-                        IconDisplay { icon: IconSet.Battery; stroke: active_side == 3 ? Theme.accent_red : Theme.text_main; size: 20px; }
+                        text: "Manual Tune"; active: active_side == 3; clicked => { active_side = 3 }
+                        IconDisplay { icon: IconSet.Sliders; stroke: active_side == 3 ? Theme.accent_red : Theme.text_main; size: 20px; }
                     }
                     NavBtn {
-                        text: "Diagnostics"; active: active_side == 4; clicked => { active_side = 4 }
-                        IconDisplay { icon: IconSet.Search; stroke: active_side == 4 ? Theme.accent_red : Theme.text_main; size: 20px; }
+                        text: "Battery & Power"; active: active_side == 4; clicked => { active_side = 4 }
+                        IconDisplay { icon: IconSet.Battery; stroke: active_side == 4 ? Theme.accent_red : Theme.text_main; size: 20px; }
                     }
                     NavBtn {
-                        text: "About"; active: active_side == 5; clicked => { active_side = 5 }
-                        IconDisplay { icon: IconSet.Info; stroke: active_side == 5 ? Theme.accent_red : Theme.text_main; size: 20px; }
+                        text: "Diagnostics"; active: active_side == 5; clicked => { active_side = 5 }
+                        IconDisplay { icon: IconSet.Search; stroke: active_side == 5 ? Theme.accent_red : Theme.text_main; size: 20px; }
+                    }
+                    NavBtn {
+                        text: "About"; active: active_side == 6; clicked => { active_side = 6 }
+                        IconDisplay { icon: IconSet.Info; stroke: active_side == 6 ? Theme.accent_red : Theme.text_main; size: 20px; }
                     }
 
                     Rectangle { vertical_stretch: 1; }
@@ -279,10 +286,10 @@ export component AppWindow inherits Window {
 
                             // Active Profile Pill
                             Rectangle {
-                                background: Theme.accent_glow;
+                                background: active_profile == "manual" ? #2A1705 : Theme.accent_glow;
                                 border_radius: Theme.radius;
                                 border_width: 1px;
-                                border_color: Theme.accent_red;
+                                border_color: active_profile == "manual" ? Theme.warning : Theme.accent_red;
                                 height: 30px;
                                 HorizontalBox {
                                     padding-left: 10px;
@@ -293,12 +300,12 @@ export component AppWindow inherits Window {
                                     Rectangle {
                                         width: 6px;
                                         height: 6px;
-                                        background: Theme.accent_red;
+                                        background: active_profile == "manual" ? Theme.warning : Theme.accent_red;
                                         border_radius: 0px;
                                     }
                                     Text {
-                                        text: "PROFILE: \{active_profile.to-uppercase()}";
-                                        color: Theme.text_main;
+                                        text: active_profile == "manual" ? "PRESET: MANUAL [OVERRIDE]" : "PROFILE: \{active_profile.to-uppercase()}";
+                                        color: active_profile == "manual" ? Theme.warning : Theme.text_main;
                                         font_weight: 900;
                                         font_size: 11px;
                                         letter_spacing: 0.5px;
@@ -456,6 +463,32 @@ export component AppWindow inherits Window {
                                         font_size: 9px;
                                         font_weight: 800;
                                         color: active_profile == "performance" ? Theme.bg_deep : (p_perf_touch.has-hover ? Theme.text_main : Theme.text_muted);
+                                        vertical_alignment: center;
+                                        animate color { duration: 150ms; }
+                                    }
+                                }
+                            }
+
+                            // Manual Override Quick Switch
+                            Rectangle {
+                                height: 28px;
+                                width: 78px;
+                                background: active_profile == "manual" ? Theme.warning : Theme.bg_surface;
+                                border_radius: Theme.radius;
+                                border_width: 1px;
+                                border_color: active_profile == "manual" ? Theme.warning : Theme.border_muted;
+                                animate background { duration: 150ms; easing: ease-out; }
+                                animate border_color { duration: 150ms; easing: ease-out; }
+                                p_man_touch := TouchArea {
+                                    clicked => { active_side = 3; }
+                                }
+                                HorizontalBox {
+                                    padding: 0; alignment: center;
+                                    Text {
+                                        text: "MANUAL";
+                                        font_size: 9px;
+                                        font_weight: 800;
+                                        color: active_profile == "manual" ? Theme.bg_deep : (p_man_touch.has-hover ? Theme.text_main : Theme.text_muted);
                                         vertical_alignment: center;
                                         animate color { duration: 150ms; }
                                     }
@@ -693,229 +726,351 @@ export component AppWindow inherits Window {
                 }
 
                 // VIEW 1: PERFORMANCE PROFILES STATION
-                if active_side == 1 : VerticalBox {
-                    spacing: 20px;
+                if active_side == 1 : ScrollView {
                     vertical_stretch: 1;
+                    VerticalBox {
+                        spacing: 24px;
+                        padding-bottom: 24px;
 
-                    HorizontalBox {
-                        alignment: space-between;
-                        Text { text: "PERFORMANCE PROFILES STATION"; font_size: 16px; font_weight: 900; color: Theme.text_main; letter_spacing: 1px; vertical_alignment: center; }
-                        IconButton {
-                            primary: true;
-                            width: 160px;
-                            clicked => {
-                                current_name = ""; current_desc = "Custom performance configuration";
-                                current_cpu = "3200"; current_gpu = "1905";
-                                current_pl1 = "45"; current_pl2 = "55";
-                                current_epp = "balance_performance"; current_platform = "balanced";
-                                modal_error = "";
-                                is_editing = false;
-                                show_create_modal = true;
+                        // Header Bar
+                        HorizontalBox {
+                            alignment: space-between;
+                            VerticalBox {
+                                spacing: 2px;
+                                Text { text: "PERFORMANCE PROFILES STATION"; font_size: 16px; font_weight: 900; color: Theme.text_main; letter_spacing: 1px; }
+                                Text { text: "Configure factory BIOS platform modes and custom multi-subsystem hardware presets."; color: Theme.text_muted; font_size: 11px; }
                             }
-                            HorizontalBox {
-                                spacing: 8px; alignment: center;
-                                VerticalLayout { alignment: center; IconDisplay { icon: IconSet.Plus; size: 16px; stroke: Theme.bg_deep; } }
-                                Text { text: "NEW PROFILE"; color: Theme.bg_deep; font_weight: 900; font_size: 11px; vertical_alignment: center; }
+                            IconButton {
+                                primary: true;
+                                width: 160px;
+                                clicked => {
+                                    current_name = ""; current_desc = "Custom performance configuration";
+                                    current_cpu = "3200"; current_gpu = "1905";
+                                    current_pl1 = "45"; current_pl2 = "55";
+                                    current_epp = "balance_performance"; current_platform = "balanced";
+                                    current_fan_mode = "Auto";
+                                    modal_error = "";
+                                    is_editing = false;
+                                    show_create_modal = true;
+                                }
+                                HorizontalBox {
+                                    spacing: 8px; alignment: center;
+                                    VerticalLayout { alignment: center; IconDisplay { icon: IconSet.Plus; size: 16px; stroke: Theme.bg_deep; } }
+                                    Text { text: "NEW PROFILE"; color: Theme.bg_deep; font_weight: 900; font_size: 11px; vertical_alignment: center; }
+                                }
                             }
                         }
-                    }
 
-                    ScrollView {
-                        vertical_stretch: 1;
-                        VerticalBox {
-                            spacing: 12px;
-                            for p in power_profiles : Card {
-                                height: 104px;
-                                HorizontalBox {
-                                    padding: 16px;
-                                    spacing: 16px;
+                        // SECTION 1: STOCK OEM / BIOS FIRMWARE PROFILES
+                        HubCard {
+                            title: "STOCK OEM / BIOS FIRMWARE PROFILES";
+                            VerticalBox {
+                                spacing: 14px;
+                                Text {
+                                    text: "Factory Embedded Controller (EC) platform performance modes provided directly by laptop firmware (Acer Predator, ASUS ROG, Lenovo Legion, Dell).";
+                                    color: Theme.text_muted;
+                                    font_size: 11px;
+                                }
 
-                                    // Profile Title & Description
-                                    VerticalBox {
-                                        alignment: center;
-                                        spacing: 4px;
-                                        min-width: 200px;
-                                        HorizontalBox {
-                                            spacing: 8px;
-                                            Text {
-                                                text: p.name;
-                                                color: active_profile == p.name ? Theme.accent_red : Theme.text_main;
-                                                font_weight: 900;
-                                                font_size: 16px;
-                                                letter_spacing: 0.5px;
-                                            }
-                                            if p.is_system : Rectangle {
-                                                background: Theme.bg_surface;
-                                                border_radius: Theme.radius;
-                                                border_width: 1px;
-                                                border_color: Theme.border_muted;
-                                                height: 18px;
-                                                HorizontalBox {
-                                                    padding-left: 6px; padding-right: 6px;
-                                                    Text { text: "SYSTEM"; color: Theme.text_muted; font_size: 9px; font_weight: 800; vertical_alignment: center; }
-                                                }
-                                            }
-                                        }
-                                        Text { text: p.description; color: Theme.text_muted; font_size: 11px; overflow: elide; }
-                                    }
-
-                                    Rectangle { width: 1px; background: Theme.border_color; height: 60px; }
-
-                                    // Sharp Parameter Pills (Organized into Two Clean Rows to Prevent Clipping)
-                                    VerticalBox {
-                                        alignment: center;
-                                        spacing: 6px;
+                                if supports_platform_profile : HorizontalBox {
+                                    spacing: 12px;
+                                    for oem_mode in available_platform_profiles : Rectangle {
+                                        height: 72px;
+                                        min-width: 140px;
                                         horizontal_stretch: 1;
+                                        background: (platform_profile == oem_mode && active_profile != "manual") ? Theme.accent_glow : Theme.bg_surface;
+                                        border_radius: Theme.radius;
+                                        border_width: 1px;
+                                        border_color: (platform_profile == oem_mode && active_profile != "manual") ? Theme.accent_red : Theme.border_muted;
+                                        animate background { duration: 150ms; }
+                                        animate border_color { duration: 150ms; }
 
-                                        // Row 1: Hardware Core Frequency & Power Envelopes
-                                        HorizontalBox {
-                                            spacing: 8px;
-                                            padding: 0;
-                                            alignment: start;
-
-                                            // CPU MHz Pill
-                                            Rectangle {
-                                                background: Theme.bg_surface;
-                                                border_width: 1px;
-                                                border_color: Theme.border_color;
-                                                border_radius: Theme.radius;
-                                                height: 24px;
-                                                HorizontalBox {
-                                                    padding-left: 10px; padding-right: 10px;
-                                                    padding-top: 0; padding-bottom: 0;
-                                                    alignment: center;
-                                                    Text {
-                                                        text: "CPU: \{p.cpu_mhz > 0 ? "\{p.cpu_mhz} MHz" : "MAX"}";
-                                                        color: Theme.text_main;
-                                                        font_size: 11px;
-                                                        font_weight: 800;
-                                                        vertical_alignment: center;
-                                                    }
-                                                }
-                                            }
-
-                                            // GPU Lock MHz Pill
-                                            Rectangle {
-                                                background: Theme.bg_surface;
-                                                border_width: 1px;
-                                                border_color: Theme.border_color;
-                                                border_radius: Theme.radius;
-                                                height: 24px;
-                                                HorizontalBox {
-                                                    padding-left: 10px; padding-right: 10px;
-                                                    padding-top: 0; padding-bottom: 0;
-                                                    alignment: center;
-                                                    Text {
-                                                        text: "GPU: \{p.gpu_mhz > 0 ? "\{p.gpu_mhz} MHz" : "AUTO"}";
-                                                        color: Theme.text_main;
-                                                        font_size: 11px;
-                                                        font_weight: 800;
-                                                        vertical_alignment: center;
-                                                    }
-                                                }
-                                            }
-
-                                            // PL1/PL2 Envelope Pill
-                                            Rectangle {
-                                                background: Theme.bg_surface;
-                                                border_width: 1px;
-                                                border_color: Theme.border_color;
-                                                border_radius: Theme.radius;
-                                                height: 24px;
-                                                HorizontalBox {
-                                                    padding-left: 10px; padding-right: 10px;
-                                                    padding-top: 0; padding-bottom: 0;
-                                                    alignment: center;
-                                                    Text {
-                                                        text: "PL1/PL2: \{p.p_long > 0 ? "\{p.p_long}W" : "AUTO"}/\{p.p_short > 0 ? "\{p.p_short}W" : "AUTO"}";
-                                                        color: Theme.accent_crimson;
-                                                        font_size: 11px;
-                                                        font_weight: 800;
-                                                        vertical_alignment: center;
-                                                    }
-                                                }
+                                        oem_touch := TouchArea {
+                                            clicked => {
+                                                root.set_platform_profile(oem_mode);
+                                                active_profile = oem_mode;
                                             }
                                         }
 
-                                        // Row 2: Kernel EPP Hint & ACPI Platform Profile
-                                        HorizontalBox {
-                                            spacing: 8px;
-                                            padding: 0;
-                                            alignment: start;
-
-                                            // EPP Hint Pill
-                                            Rectangle {
-                                                background: Theme.bg_surface;
-                                                border_width: 1px;
-                                                border_color: Theme.border_color;
-                                                border_radius: Theme.radius;
-                                                height: 24px;
-                                                HorizontalBox {
-                                                    padding-left: 10px; padding-right: 10px;
-                                                    padding-top: 0; padding-bottom: 0;
-                                                    alignment: center;
-                                                    Text {
-                                                        text: "EPP: \{p.epp}";
-                                                        color: Theme.text_muted;
-                                                        font_size: 11px;
-                                                        font_weight: 700;
-                                                        vertical_alignment: center;
+                                        VerticalBox {
+                                            padding: 10px;
+                                            alignment: space-between;
+                                            HorizontalBox {
+                                                alignment: space-between;
+                                                Text {
+                                                    text: oem_mode.to-uppercase();
+                                                    font_weight: 900;
+                                                    font_size: 13px;
+                                                    color: (platform_profile == oem_mode && active_profile != "manual") ? Theme.accent_red : (oem_touch.has-hover ? Theme.text_main : Theme.text_muted);
+                                                    vertical_alignment: center;
+                                                }
+                                                if (platform_profile == oem_mode && active_profile != "manual") : Rectangle {
+                                                    width: 16px; height: 16px;
+                                                    background: Theme.accent_red;
+                                                    HorizontalBox {
+                                                        padding: 0; alignment: center;
+                                                        IconDisplay { icon: IconSet.Check; stroke: Theme.bg_deep; size: 12px; }
                                                     }
                                                 }
                                             }
-
-                                            // Platform Mode Pill
-                                            Rectangle {
-                                                background: Theme.bg_surface;
-                                                border_width: 1px;
-                                                border_color: Theme.border_color;
-                                                border_radius: Theme.radius;
-                                                height: 24px;
-                                                HorizontalBox {
-                                                    padding-left: 10px; padding-right: 10px;
-                                                    padding-top: 0; padding-bottom: 0;
-                                                    alignment: center;
-                                                    Text {
-                                                        text: "ACPI: \{p.platform_profile}";
-                                                        color: Theme.text_muted;
-                                                        font_size: 11px;
-                                                        font_weight: 700;
-                                                        vertical_alignment: center;
-                                                    }
-                                                }
+                                            HorizontalBox {
+                                                alignment: space-between;
+                                                Text { text: "FIRMWARE EC"; font_size: 9px; font_weight: 800; color: Theme.text_dim; }
+                                                Text { text: (platform_profile == oem_mode && active_profile != "manual") ? "ACTIVE" : "CLICK TO SET"; font_size: 9px; font_weight: 800; color: (platform_profile == oem_mode && active_profile != "manual") ? Theme.accent_red : Theme.text_dim; }
                                             }
                                         }
                                     }
+                                }
 
-                                    // Actions: One-click Profile Application Button
+                                if !supports_platform_profile : Rectangle {
+                                    height: 52px;
+                                    background: Theme.bg_surface;
+                                    border_width: 1px;
+                                    border_color: Theme.border_color;
+                                    border_radius: Theme.radius;
                                     HorizontalBox {
-                                        spacing: 8px;
-                                        alignment: end;
-                                        IconButton {
-                                            primary: active_profile == p.name;
-                                            clicked => { root.apply_profile(p.name) }
-                                            IconDisplay { icon: IconSet.Check; stroke: active_profile == p.name ? Theme.bg_deep : Theme.text_main; size: 18px; }
+                                        padding-left: 16px; padding-right: 16px; spacing: 10px;
+                                        VerticalLayout { alignment: center; IconDisplay { icon: IconSet.ShieldAlert; stroke: Theme.text_muted; size: 18px; } }
+                                        Text {
+                                            text: "Stock OEM / BIOS platform profiles are not supported or exposed by hardware firmware on this system.";
+                                            color: Theme.text_muted;
+                                            font_size: 11px;
+                                            vertical_alignment: center;
                                         }
-                                        if !p.is_system : IconButton {
-                                            clicked => {
-                                                current_name = p.name;
-                                                current_desc = p.description;
-                                                current_cpu = "\{p.cpu_mhz}";
-                                                current_gpu = "\{p.gpu_mhz}";
-                                                current_pl1 = "\{p.p_long}";
-                                                current_pl2 = "\{p.p_short}";
-                                                current_epp = p.epp;
-                                                current_platform = p.platform_profile;
-                                                modal_error = "";
-                                                is_editing = true;
-                                                show_create_modal = true;
+                                    }
+                                }
+                            }
+                        }
+
+                        // SECTION 2: USER DEFINED & HARDWARE PROFILES
+                        HubCard {
+                            title: "USER DEFINED PROFILES";
+                            VerticalBox {
+                                spacing: 14px;
+                                Text {
+                                    text: "Custom hardware profiles tuning CPU operating frequencies, GPU locked clocks, PL1/PL2 power limits, and cooling fan acoustic modes.";
+                                    color: Theme.text_muted;
+                                    font_size: 11px;
+                                }
+
+                                VerticalBox {
+                                    spacing: 12px;
+                                    for p in power_profiles : Card {
+                                        height: 104px;
+                                        HorizontalBox {
+                                            padding: 16px;
+                                            spacing: 16px;
+
+                                            // Profile Title & Description
+                                            VerticalBox {
+                                                alignment: center;
+                                                spacing: 4px;
+                                                min-width: 200px;
+                                                HorizontalBox {
+                                                    spacing: 8px;
+                                                    Text {
+                                                        text: p.name;
+                                                        color: active_profile == p.name ? Theme.accent_red : Theme.text_main;
+                                                        font_weight: 900;
+                                                        font_size: 16px;
+                                                        letter_spacing: 0.5px;
+                                                    }
+                                                    Rectangle {
+                                                        background: Theme.bg_surface;
+                                                        border_radius: Theme.radius;
+                                                        border_width: 1px;
+                                                        border_color: Theme.border_muted;
+                                                        height: 18px;
+                                                        HorizontalBox {
+                                                            padding-left: 6px; padding-right: 6px;
+                                                            Text { text: p.is_system ? "SYSTEM" : "USER"; color: Theme.text_muted; font_size: 9px; font_weight: 800; vertical_alignment: center; }
+                                                        }
+                                                    }
+                                                }
+                                                Text { text: p.description; color: Theme.text_muted; font_size: 11px; overflow: elide; }
                                             }
-                                            IconDisplay { icon: IconSet.Pencil; stroke: Theme.text_main; size: 16px; }
-                                        }
-                                        if !p.is_system : IconButton {
-                                            icon_color: Theme.error;
-                                            clicked => { root.delete_profile(p.name) }
-                                            IconDisplay { icon: IconSet.Trash2; stroke: Theme.error; size: 16px; }
+
+                                            Rectangle { width: 1px; background: Theme.border_color; height: 60px; }
+
+                                            // Sharp Parameter Pills
+                                            VerticalBox {
+                                                alignment: center;
+                                                spacing: 6px;
+                                                horizontal_stretch: 1;
+
+                                                // Row 1: Hardware Core Frequency & Power Envelopes
+                                                HorizontalBox {
+                                                    spacing: 8px;
+                                                    padding: 0;
+                                                    alignment: start;
+
+                                                    // CPU MHz Pill
+                                                    Rectangle {
+                                                        background: Theme.bg_surface;
+                                                        border_width: 1px;
+                                                        border_color: Theme.border_color;
+                                                        border_radius: Theme.radius;
+                                                        height: 24px;
+                                                        HorizontalBox {
+                                                            padding-left: 10px; padding-right: 10px;
+                                                            padding-top: 0; padding-bottom: 0;
+                                                            alignment: center;
+                                                            Text {
+                                                                text: "CPU: \{p.cpu_mhz > 0 ? "\{p.cpu_mhz} MHz" : "MAX"}";
+                                                                color: Theme.text_main;
+                                                                font_size: 11px;
+                                                                font_weight: 800;
+                                                                vertical_alignment: center;
+                                                            }
+                                                        }
+                                                    }
+
+                                                    // GPU Lock MHz Pill
+                                                    Rectangle {
+                                                        background: Theme.bg_surface;
+                                                        border_width: 1px;
+                                                        border_color: Theme.border_color;
+                                                        border_radius: Theme.radius;
+                                                        height: 24px;
+                                                        HorizontalBox {
+                                                            padding-left: 10px; padding-right: 10px;
+                                                            padding-top: 0; padding-bottom: 0;
+                                                            alignment: center;
+                                                            Text {
+                                                                text: "GPU: \{p.gpu_mhz > 0 ? "\{p.gpu_mhz} MHz" : "AUTO"}";
+                                                                color: Theme.text_main;
+                                                                font_size: 11px;
+                                                                font_weight: 800;
+                                                                vertical_alignment: center;
+                                                            }
+                                                        }
+                                                    }
+
+                                                    // PL1/PL2 Envelope Pill
+                                                    Rectangle {
+                                                        background: Theme.bg_surface;
+                                                        border_width: 1px;
+                                                        border_color: Theme.border_color;
+                                                        border_radius: Theme.radius;
+                                                        height: 24px;
+                                                        HorizontalBox {
+                                                            padding-left: 10px; padding-right: 10px;
+                                                            padding-top: 0; padding-bottom: 0;
+                                                            alignment: center;
+                                                            Text {
+                                                                text: "PL1/PL2: \{p.p_long > 0 ? "\{p.p_long}W" : "AUTO"}/\{p.p_short > 0 ? "\{p.p_short}W" : "AUTO"}";
+                                                                color: Theme.accent_crimson;
+                                                                font_size: 11px;
+                                                                font_weight: 800;
+                                                                vertical_alignment: center;
+                                                            }
+                                                        }
+                                                    }
+                                                }
+
+                                                // Row 2: Kernel EPP Hint, ACPI Platform Profile, and Fan Mode
+                                                HorizontalBox {
+                                                    spacing: 8px;
+                                                    padding: 0;
+                                                    alignment: start;
+
+                                                    // EPP Hint Pill
+                                                    Rectangle {
+                                                        background: Theme.bg_surface;
+                                                        border_width: 1px;
+                                                        border_color: Theme.border_color;
+                                                        border_radius: Theme.radius;
+                                                        height: 24px;
+                                                        HorizontalBox {
+                                                            padding-left: 10px; padding-right: 10px;
+                                                            padding-top: 0; padding-bottom: 0;
+                                                            alignment: center;
+                                                            Text {
+                                                                text: "EPP: \{p.epp}";
+                                                                color: Theme.text_muted;
+                                                                font_size: 11px;
+                                                                font_weight: 700;
+                                                                vertical_alignment: center;
+                                                            }
+                                                        }
+                                                    }
+
+                                                    // Platform Mode Pill
+                                                    Rectangle {
+                                                        background: Theme.bg_surface;
+                                                        border_width: 1px;
+                                                        border_color: Theme.border_color;
+                                                        border_radius: Theme.radius;
+                                                        height: 24px;
+                                                        HorizontalBox {
+                                                            padding-left: 10px; padding-right: 10px;
+                                                            padding-top: 0; padding-bottom: 0;
+                                                            alignment: center;
+                                                            Text {
+                                                                text: "ACPI: \{p.platform_profile}";
+                                                                color: Theme.text_muted;
+                                                                font_size: 11px;
+                                                                font_weight: 700;
+                                                                vertical_alignment: center;
+                                                            }
+                                                        }
+                                                    }
+
+                                                    // Fan Mode Pill
+                                                    Rectangle {
+                                                        background: Theme.bg_surface;
+                                                        border_width: 1px;
+                                                        border_color: Theme.border_color;
+                                                        border_radius: Theme.radius;
+                                                        height: 24px;
+                                                        HorizontalBox {
+                                                            padding-left: 10px; padding-right: 10px;
+                                                            padding-top: 0; padding-bottom: 0;
+                                                            alignment: center;
+                                                            Text {
+                                                                text: "FAN: \{p.fan_mode != "" ? p.fan_mode.to-uppercase() : "AUTO"}";
+                                                                color: Theme.accent_crimson;
+                                                                font_size: 11px;
+                                                                font_weight: 800;
+                                                                vertical_alignment: center;
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+
+                                            // Actions: One-click Profile Application Button
+                                            HorizontalBox {
+                                                spacing: 8px;
+                                                alignment: end;
+                                                IconButton {
+                                                    primary: active_profile == p.name;
+                                                    clicked => { root.apply_profile(p.name) }
+                                                    IconDisplay { icon: IconSet.Check; stroke: active_profile == p.name ? Theme.bg_deep : Theme.text_main; size: 18px; }
+                                                }
+                                                if !p.is_system : IconButton {
+                                                    clicked => {
+                                                        current_name = p.name;
+                                                        current_desc = p.description;
+                                                        current_cpu = "\{p.cpu_mhz}";
+                                                        current_gpu = "\{p.gpu_mhz}";
+                                                        current_pl1 = "\{p.p_long}";
+                                                        current_pl2 = "\{p.p_short}";
+                                                        current_epp = p.epp;
+                                                        current_platform = p.platform_profile;
+                                                        current_fan_mode = p.fan_mode != "" ? p.fan_mode : "Auto";
+                                                        modal_error = "";
+                                                        is_editing = true;
+                                                        show_create_modal = true;
+                                                    }
+                                                    IconDisplay { icon: IconSet.Pencil; stroke: Theme.text_main; size: 16px; }
+                                                }
+                                                if !p.is_system : IconButton {
+                                                    icon_color: Theme.error;
+                                                    clicked => { root.delete_profile(p.name) }
+                                                    IconDisplay { icon: IconSet.Trash2; stroke: Theme.error; size: 16px; }
+                                                }
+                                            }
                                         }
                                     }
                                 }
@@ -924,11 +1079,451 @@ export component AppWindow inherits Window {
                     }
                 }
 
-                // VIEW 2: MANUAL TUNING RIG (Clean Grouped Sections & Dynamic Gating)
+                // VIEW 2: DEDICATED FAN CONTROL & ACOUSTICS RIG
                 if active_side == 2 : ScrollView {
                     vertical_stretch: 1;
                     VerticalBox {
                         spacing: 20px;
+                        padding-bottom: 24px;
+
+                        // Header Bar
+                        HorizontalBox {
+                            alignment: space-between;
+                            VerticalBox {
+                                spacing: 2px;
+                                Text { text: "COOLING & FAN ACOUSTICS CONTROL"; font_size: 16px; font_weight: 900; color: Theme.text_main; letter_spacing: 1px; }
+                                Text { text: "Direct hardware PWM tachometer monitoring, thermal curve graphs, and vendor platform speed overrides."; color: Theme.text_muted; font_size: 11px; }
+                            }
+                            // Quick Global Auto Restore Button
+                            IconButton {
+                                width: 150px;
+                                clicked => {
+                                    root.set_fan_auto(1);
+                                    root.set_fan_auto(2);
+                                }
+                                HorizontalBox {
+                                    spacing: 6px; alignment: center;
+                                    VerticalLayout { alignment: center; IconDisplay { icon: IconSet.Fan; size: 14px; stroke: Theme.text_main; } }
+                                    Text { text: "ALL FANS AUTO"; font_size: 11px; font_weight: 800; color: Theme.text_main; vertical_alignment: center; }
+                                }
+                            }
+                        }
+
+                        // Cockpit Tachometer Cards (Dual Fan Readings & Thermals)
+                        HorizontalBox {
+                            spacing: 16px;
+
+                            // CPU Fan Tachometer Pod
+                            Card {
+                                horizontal_stretch: 1;
+                                height: 86px;
+                                HorizontalBox {
+                                    padding: 14px; spacing: 14px;
+                                    VerticalBox {
+                                        alignment: center; spacing: 4px; horizontal_stretch: 1;
+                                        HorizontalBox {
+                                            spacing: 6px;
+                                            VerticalLayout { alignment: center; IconDisplay { icon: IconSet.Fan; stroke: Theme.accent_red; size: 16px; } }
+                                            Text { text: "CPU FAN (FAN 1)"; font_size: 11px; font_weight: 800; color: Theme.text_muted; }
+                                        }
+                                        Text {
+                                            text: fan_cpu_rpm > 0 ? "\{fan_cpu_rpm} RPM" : "PASSIVE (0 RPM)";
+                                            font_size: 18px; font_weight: 900; color: Theme.text_main;
+                                        }
+                                    }
+                                    VerticalBox {
+                                        alignment: center; spacing: 4px;
+                                        Rectangle {
+                                            background: Theme.bg_surface;
+                                            border_radius: Theme.radius;
+                                            border_width: 1px;
+                                            border_color: Theme.border_color;
+                                            height: 22px;
+                                            HorizontalBox {
+                                                padding-left: 8px; padding-right: 8px;
+                                                Text {
+                                                    text: fan_cpu_speed_pct > 0 ? "\{fan_cpu_speed_pct}% (Manual)" : fan_cpu_mode.to-uppercase();
+                                                    font_size: 10px; font_weight: 800; color: Theme.accent_red; vertical_alignment: center;
+                                                }
+                                            }
+                                        }
+                                        Text { text: "OPERATING MODE"; font_size: 9px; font_weight: 700; color: Theme.text_dim; horizontal_alignment: center; }
+                                    }
+                                }
+                            }
+
+                            // GPU Fan Tachometer Pod
+                            Card {
+                                horizontal_stretch: 1;
+                                height: 86px;
+                                HorizontalBox {
+                                    padding: 14px; spacing: 14px;
+                                    VerticalBox {
+                                        alignment: center; spacing: 4px; horizontal_stretch: 1;
+                                        HorizontalBox {
+                                            spacing: 6px;
+                                            VerticalLayout { alignment: center; IconDisplay { icon: IconSet.Fan; stroke: Theme.accent_crimson; size: 16px; } }
+                                            Text { text: "GPU FAN (FAN 2)"; font_size: 11px; font_weight: 800; color: Theme.text_muted; }
+                                        }
+                                        Text {
+                                            text: fan_gpu_rpm > 0 ? "\{fan_gpu_rpm} RPM" : "PASSIVE (0 RPM)";
+                                            font_size: 18px; font_weight: 900; color: Theme.text_main;
+                                        }
+                                    }
+                                    VerticalBox {
+                                        alignment: center; spacing: 4px;
+                                        Rectangle {
+                                            background: Theme.bg_surface;
+                                            border_radius: Theme.radius;
+                                            border_width: 1px;
+                                            border_color: Theme.border_color;
+                                            height: 22px;
+                                            HorizontalBox {
+                                                padding-left: 8px; padding-right: 8px;
+                                                Text {
+                                                    text: fan_gpu_speed_pct > 0 ? "\{fan_gpu_speed_pct}% (Manual)" : fan_gpu_mode.to-uppercase();
+                                                    font_size: 10px; font_weight: 800; color: Theme.accent_crimson; vertical_alignment: center;
+                                                }
+                                            }
+                                        }
+                                        Text { text: "OPERATING MODE"; font_size: 9px; font_weight: 700; color: Theme.text_dim; horizontal_alignment: center; }
+                                    }
+                                }
+                            }
+
+                            // Thermal Sensor Zone Pod
+                            Card {
+                                width: 240px;
+                                height: 86px;
+                                HorizontalBox {
+                                    padding: 14px; spacing: 14px;
+                                    VerticalBox {
+                                        alignment: center; spacing: 4px; horizontal_stretch: 1;
+                                        HorizontalBox {
+                                            spacing: 6px;
+                                            VerticalLayout { alignment: center; IconDisplay { icon: IconSet.Thermometer; stroke: Theme.warning; size: 16px; } }
+                                            Text { text: "THERMAL CORE"; font_size: 11px; font_weight: 800; color: Theme.text_muted; }
+                                        }
+                                        Text {
+                                            text: "\{round(cpu_temp)}°C / \{round(gpu_temp)}°C";
+                                            font_size: 18px; font_weight: 900; color: Theme.text_main;
+                                        }
+                                    }
+                                    VerticalBox {
+                                        alignment: center; spacing: 4px;
+                                        Rectangle {
+                                            background: is_throttled ? #2A080A : #061A10;
+                                            border_radius: Theme.radius;
+                                            border_width: 1px;
+                                            border_color: is_throttled ? Theme.accent_red : Theme.success;
+                                            height: 22px;
+                                            HorizontalBox {
+                                                padding-left: 8px; padding-right: 8px;
+                                                Text {
+                                                    text: is_throttled ? "THROTTLED" : "OPTIMAL";
+                                                    font_size: 10px; font_weight: 800; color: is_throttled ? Theme.accent_red : Theme.success; vertical_alignment: center;
+                                                }
+                                            }
+                                        }
+                                        Text { text: "HEADROOM"; font_size: 9px; font_weight: 700; color: Theme.text_dim; horizontal_alignment: center; }
+                                    }
+                                }
+                            }
+                        }
+
+                        // DYNAMIC THERMAL FAN CURVE GRAPH
+                        HubCard {
+                            title: "DYNAMIC THERMAL FAN CURVE GRAPH";
+                            VerticalBox {
+                                spacing: 16px;
+
+                                HorizontalBox {
+                                    alignment: space-between;
+                                    Text {
+                                        text: "Linear piecewise speed curve with temperature hysteresis (Fan Speed % vs Core Temp °C).";
+                                        color: Theme.text_muted;
+                                        font_size: 11px;
+                                        vertical_alignment: center;
+                                    }
+                                    // Live Operating Beacon Tag
+                                    Rectangle {
+                                        background: Theme.accent_glow;
+                                        border_radius: Theme.radius;
+                                        border_width: 1px;
+                                        border_color: Theme.accent_red;
+                                        height: 24px;
+                                        HorizontalBox {
+                                            padding-left: 8px; padding-right: 8px; spacing: 6px;
+                                            Rectangle { width: 6px; height: 6px; background: Theme.accent_red; }
+                                            Text {
+                                                text: "LIVE TEMP POINT: \{round(cpu_temp)}°C";
+                                                color: Theme.text_main;
+                                                font_size: 10px;
+                                                font_weight: 800;
+                                                vertical_alignment: center;
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // Coordinate Plot Area
+                                Rectangle {
+                                    height: 190px;
+                                    background: #070A0E;
+                                    border_radius: Theme.radius;
+                                    border_width: 1px;
+                                    border_color: Theme.border_color;
+
+                                    // Y-Axis Speed Scale Labels
+                                    VerticalBox {
+                                        x: 8px; y: 8px; width: 45px; height: parent.height - 30px;
+                                        alignment: space-between;
+                                        Text { text: "100%"; color: Theme.text_dim; font_size: 10px; font_weight: 700; }
+                                        Text { text: "75%"; color: Theme.text_dim; font_size: 10px; font_weight: 700; }
+                                        Text { text: "50%"; color: Theme.text_dim; font_size: 10px; font_weight: 700; }
+                                        Text { text: "25%"; color: Theme.text_dim; font_size: 10px; font_weight: 700; }
+                                        Text { text: "0%"; color: Theme.text_dim; font_size: 10px; font_weight: 700; }
+                                    }
+
+                                    // Graph Canvas
+                                    Rectangle {
+                                        x: 55px; y: 12px;
+                                        width: parent.width - 70px;
+                                        height: parent.height - 38px;
+                                        clip: true;
+
+                                        // Grid Horizontal Lines
+                                        Rectangle { y: 0; width: parent.width; height: 1px; background: #161B22; }
+                                        Rectangle { y: parent.height * 0.25; width: parent.width; height: 1px; background: #161B22; }
+                                        Rectangle { y: parent.height * 0.50; width: parent.width; height: 1px; background: #161B22; }
+                                        Rectangle { y: parent.height * 0.75; width: parent.width; height: 1px; background: #161B22; }
+                                        Rectangle { y: parent.height - 1px; width: parent.width; height: 1px; background: #262D38; }
+
+                                        // Step Columns / Fill visualization representing curve
+                                        HorizontalBox {
+                                            spacing: 4px; padding: 0; alignment: stretch;
+                                            Rectangle { horizontal_stretch: 1; height: parent.height * 0.25; y: parent.height - self.height; background: Theme.accent_glow; border_width: 1px; border_color: #351015; }
+                                            Rectangle { horizontal_stretch: 1; height: parent.height * 0.30; y: parent.height - self.height; background: Theme.accent_glow; border_width: 1px; border_color: #351015; }
+                                            Rectangle { horizontal_stretch: 1; height: parent.height * 0.40; y: parent.height - self.height; background: Theme.accent_glow; border_width: 1px; border_color: #351015; }
+                                            Rectangle { horizontal_stretch: 1; height: parent.height * 0.55; y: parent.height - self.height; background: Theme.accent_glow; border_width: 1px; border_color: #351015; }
+                                            Rectangle { horizontal_stretch: 1; height: parent.height * 0.72; y: parent.height - self.height; background: Theme.accent_glow; border_width: 1px; border_color: #351015; }
+                                            Rectangle { horizontal_stretch: 1; height: parent.height * 0.88; y: parent.height - self.height; background: Theme.accent_glow; border_width: 1px; border_color: #351015; }
+                                            Rectangle { horizontal_stretch: 1; height: parent.height * 1.00; y: parent.height - self.height; background: Theme.accent_glow; border_width: 1px; border_color: #351015; }
+                                        }
+
+                                        // Node Markers on Curve Points
+                                        Rectangle { x: parent.width * 0.05; y: parent.height * 0.75 - 4px; width: 8px; height: 8px; background: Theme.accent_red; }
+                                        Rectangle { x: parent.width * 0.22; y: parent.height * 0.65 - 4px; width: 8px; height: 8px; background: Theme.accent_red; }
+                                        Rectangle { x: parent.width * 0.42; y: parent.height * 0.50 - 4px; width: 8px; height: 8px; background: Theme.accent_red; }
+                                        Rectangle { x: parent.width * 0.65; y: parent.height * 0.30 - 4px; width: 8px; height: 8px; background: Theme.accent_red; }
+                                        Rectangle { x: parent.width * 0.88; y: parent.height * 0.05 - 4px; width: 8px; height: 8px; background: Theme.accent_red; }
+
+                                        // Live Temperature Beacon Line
+                                        Rectangle {
+                                            x: parent.width * Math.max(0.02, Math.min(0.98, (cpu_temp - 30.0) / 70.0));
+                                            width: 2px;
+                                            height: parent.height;
+                                            background: Theme.accent_red;
+                                            animate x { duration: 200ms; easing: ease-out; }
+                                        }
+                                    }
+
+                                    // X-Axis Temperature Scale Labels
+                                    HorizontalBox {
+                                        x: 55px; y: parent.height - 20px;
+                                        width: parent.width - 70px;
+                                        alignment: space-between;
+                                        Text { text: "30°C"; color: Theme.text_dim; font_size: 10px; font_weight: 700; }
+                                        Text { text: "45°C"; color: Theme.text_dim; font_size: 10px; font_weight: 700; }
+                                        Text { text: "60°C"; color: Theme.text_dim; font_size: 10px; font_weight: 700; }
+                                        Text { text: "75°C"; color: Theme.text_dim; font_size: 10px; font_weight: 700; }
+                                        Text { text: "90°C"; color: Theme.text_dim; font_size: 10px; font_weight: 700; }
+                                        Text { text: "100°C"; color: Theme.text_dim; font_size: 10px; font_weight: 700; }
+                                    }
+                                }
+
+                                // Curve Quick Presets Row
+                                HorizontalBox {
+                                    spacing: 12px;
+                                    IconButton {
+                                        primary: active_fan_curve_preset == "quiet";
+                                        horizontal_stretch: 1;
+                                        clicked => {
+                                            active_fan_curve_preset = "quiet";
+                                            root.set_fan_speed(selected_fan_index, 35);
+                                        }
+                                        Text { text: "QUIET CURVE (35%)"; font_size: 10px; font_weight: 800; color: active_fan_curve_preset == "quiet" ? Theme.bg_deep : Theme.text_main; vertical_alignment: center; }
+                                    }
+                                    IconButton {
+                                        primary: active_fan_curve_preset == "balanced";
+                                        horizontal_stretch: 1;
+                                        clicked => {
+                                            active_fan_curve_preset = "balanced";
+                                            root.set_fan_speed(selected_fan_index, 55);
+                                        }
+                                        Text { text: "BALANCED CURVE (55%)"; font_size: 10px; font_weight: 800; color: active_fan_curve_preset == "balanced" ? Theme.bg_deep : Theme.text_main; vertical_alignment: center; }
+                                    }
+                                    IconButton {
+                                        primary: active_fan_curve_preset == "aggressive";
+                                        horizontal_stretch: 1;
+                                        clicked => {
+                                            active_fan_curve_preset = "aggressive";
+                                            root.set_fan_speed(selected_fan_index, 80);
+                                        }
+                                        Text { text: "AGGRESSIVE (80%)"; font_size: 10px; font_weight: 800; color: active_fan_curve_preset == "aggressive" ? Theme.bg_deep : Theme.text_main; vertical_alignment: center; }
+                                    }
+                                    IconButton {
+                                        primary: active_fan_curve_preset == "max";
+                                        horizontal_stretch: 1;
+                                        clicked => {
+                                            active_fan_curve_preset = "max";
+                                            root.set_fan_speed(selected_fan_index, 100);
+                                        }
+                                        Text { text: "MAX COOLING (100%)"; font_size: 10px; font_weight: 800; color: active_fan_curve_preset == "max" ? Theme.bg_deep : Theme.text_main; vertical_alignment: center; }
+                                    }
+                                }
+                            }
+                        }
+
+                        // MANUAL FAN SPEED & HARDWARE OVERRIDE
+                        HubCard {
+                            title: "MANUAL FAN SPEED & HARDWARE OVERRIDE";
+                            VerticalBox {
+                                spacing: 14px;
+                                Text {
+                                    text: supports_fan_control
+                                        ? "Direct hardware PWM and vendor platform cooling fan speed override."
+                                        : "Hardware fan control not detected on this system.";
+                                    color: Theme.text_muted;
+                                    font_size: 11px;
+                                }
+
+                                if supports_fan_control : VerticalBox {
+                                    spacing: 12px;
+
+                                    // Fan selector tabs
+                                    HorizontalBox {
+                                        spacing: 10px;
+                                        IconButton {
+                                            primary: selected_fan_index == 1;
+                                            width: 150px;
+                                            clicked => { selected_fan_index = 1; }
+                                            Text {
+                                                text: "CPU FAN (FAN 1)";
+                                                font_size: 10px;
+                                                font_weight: 800;
+                                                color: selected_fan_index == 1 ? Theme.bg_deep : Theme.text_main;
+                                                vertical_alignment: center;
+                                            }
+                                        }
+                                        IconButton {
+                                            primary: selected_fan_index == 2;
+                                            width: 150px;
+                                            clicked => { selected_fan_index = 2; }
+                                            Text {
+                                                text: "GPU FAN (FAN 2)";
+                                                font_size: 10px;
+                                                font_weight: 800;
+                                                color: selected_fan_index == 2 ? Theme.bg_deep : Theme.text_main;
+                                                vertical_alignment: center;
+                                            }
+                                        }
+                                    }
+
+                                    // Slider for Manual Speed % with Apply button & Auto/Firmware button
+                                    HorizontalBox {
+                                        spacing: 12px;
+                                        Text {
+                                            text: "MANUAL SPEED:";
+                                            font_size: 11px;
+                                            font_weight: 700;
+                                            color: Theme.text_main;
+                                            vertical_alignment: center;
+                                        }
+                                        Text {
+                                            text: "\{round(manual_fan_speed_val)}%";
+                                            font_size: 12px;
+                                            font_weight: 800;
+                                            color: Theme.accent_red;
+                                            width: 45px;
+                                            vertical_alignment: center;
+                                        }
+                                        ThemedSlider {
+                                            minimum: 0;
+                                            maximum: 100;
+                                            value <=> manual_fan_speed_val;
+                                            horizontal_stretch: 1;
+                                        }
+                                        IconButton {
+                                            primary: true;
+                                            width: 110px;
+                                            clicked => {
+                                                root.set_fan_speed(selected_fan_index, round(manual_fan_speed_val));
+                                            }
+                                            Text {
+                                                text: "APPLY SPEED";
+                                                font_size: 10px;
+                                                font_weight: 800;
+                                                color: Theme.bg_deep;
+                                                vertical_alignment: center;
+                                            }
+                                        }
+                                        IconButton {
+                                            primary: false;
+                                            width: 140px;
+                                            clicked => {
+                                                root.set_fan_auto(selected_fan_index);
+                                            }
+                                            Text {
+                                                text: "AUTO / FIRMWARE";
+                                                font_size: 10px;
+                                                font_weight: 800;
+                                                color: Theme.text_main;
+                                                vertical_alignment: center;
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // VIEW 3: MANUAL TUNING RIG (Hardware Overrides on Top of Base)
+                if active_side == 3 : ScrollView {
+                    vertical_stretch: 1;
+                    VerticalBox {
+                        spacing: 20px;
+                        padding-bottom: 24px;
+
+                        // Base Profile Context Banner
+                        Rectangle {
+                            background: Theme.accent_glow;
+                            border_width: 1px;
+                            border_color: active_profile == "manual" ? Theme.warning : Theme.accent_red;
+                            border_radius: Theme.radius;
+                            height: 48px;
+                            HorizontalBox {
+                                padding-left: 16px; padding-right: 16px; spacing: 12px; alignment: space-between;
+                                HorizontalBox {
+                                    spacing: 8px;
+                                    VerticalLayout { alignment: center; IconDisplay { icon: IconSet.Sliders; stroke: active_profile == "manual" ? Theme.warning : Theme.accent_red; size: 16px; } }
+                                    Text {
+                                        text: active_profile == "manual" ? "ACTIVE STATE: MANUAL HARDWARE OVERRIDE" : "ACTIVE HARDWARE BASE: \{active_profile.to-uppercase()}";
+                                        color: active_profile == "manual" ? Theme.warning : Theme.text_main;
+                                        font_size: 12px;
+                                        font_weight: 900;
+                                        vertical_alignment: center;
+                                    }
+                                }
+                                Text {
+                                    text: "Adjusting limits directly overrides hardware registers on top of base.";
+                                    color: Theme.text_muted;
+                                    font_size: 11px;
+                                    vertical_alignment: center;
+                                }
+                            }
+                        }
 
                         // 1. CPU Frequency Ceiling & EPP
                         HubCard {
@@ -1165,138 +1760,11 @@ export component AppWindow inherits Window {
                                 }
                             }
                         }
-
-                        // 6. Fan Speed & Acoustics Tuning Card
-                        HubCard {
-                            title: "FAN ACOUSTICS & SPEED CONTROL";
-                            VerticalBox {
-                                spacing: 14px;
-                                Text {
-                                    text: supports_fan_control
-                                        ? "Direct hardware PWM and vendor platform cooling fan speed override."
-                                        : "Hardware fan control not detected on this system.";
-                                    color: Theme.text_muted;
-                                    font_size: 11px;
-                                }
-
-                                if supports_fan_control : VerticalBox {
-                                    spacing: 12px;
-
-                                    // Fan selector tabs
-                                    HorizontalBox {
-                                        spacing: 10px;
-                                        IconButton {
-                                            primary: selected_fan_index == 1;
-                                            width: 150px;
-                                            clicked => { selected_fan_index = 1; }
-                                            Text {
-                                                text: "CPU FAN (FAN 1)";
-                                                font_size: 10px;
-                                                font_weight: 800;
-                                                color: selected_fan_index == 1 ? Theme.bg_deep : Theme.text_main;
-                                                vertical_alignment: center;
-                                            }
-                                        }
-                                        IconButton {
-                                            primary: selected_fan_index == 2;
-                                            width: 150px;
-                                            clicked => { selected_fan_index = 2; }
-                                            Text {
-                                                text: "GPU FAN (FAN 2)";
-                                                font_size: 10px;
-                                                font_weight: 800;
-                                                color: selected_fan_index == 2 ? Theme.bg_deep : Theme.text_main;
-                                                vertical_alignment: center;
-                                            }
-                                        }
-                                    }
-
-                                    // Real-time RPM & current speed %
-                                    HorizontalBox {
-                                        spacing: 20px;
-                                        MiniStat {
-                                            label: selected_fan_index == 1 ? "CPU TACHOMETER" : "GPU TACHOMETER";
-                                            value: (selected_fan_index == 1 ? fan_cpu_rpm : fan_gpu_rpm) > 0
-                                                ? "\{selected_fan_index == 1 ? fan_cpu_rpm : fan_gpu_rpm} RPM"
-                                                : "PASSIVE (0 RPM)";
-                                            progress: (selected_fan_index == 1 ? fan_cpu_rpm : fan_gpu_rpm) / 6000.0;
-                                            bar_color: Theme.accent_red;
-                                            horizontal_stretch: 1;
-                                            IconDisplay { icon: IconSet.Fan; stroke: Theme.accent_red; size: 14px; }
-                                        }
-                                        MiniStat {
-                                            label: "OPERATING MODE";
-                                            value: selected_fan_index == 1
-                                                ? (fan_cpu_speed_pct > 0 ? "\{fan_cpu_speed_pct}% (Manual)" : fan_cpu_mode)
-                                                : (fan_gpu_speed_pct > 0 ? "\{fan_gpu_speed_pct}% (Manual)" : fan_gpu_mode);
-                                            progress: (selected_fan_index == 1 ? fan_cpu_speed_pct : fan_gpu_speed_pct) / 100.0;
-                                            bar_color: Theme.accent_crimson;
-                                            horizontal_stretch: 1;
-                                            IconDisplay { icon: IconSet.Gauge; stroke: Theme.accent_crimson; size: 14px; }
-                                        }
-                                    }
-
-                                    // Slider for Manual Speed % with Apply button & Auto/Firmware button
-                                    HorizontalBox {
-                                        spacing: 12px;
-                                        Text {
-                                            text: "MANUAL SPEED:";
-                                            font_size: 11px;
-                                            font_weight: 700;
-                                            color: Theme.text_main;
-                                            vertical_alignment: center;
-                                        }
-                                        Text {
-                                            text: "\{round(manual_fan_speed_val)}%";
-                                            font_size: 12px;
-                                            font_weight: 800;
-                                            color: Theme.accent_red;
-                                            width: 45px;
-                                            vertical_alignment: center;
-                                        }
-                                        ThemedSlider {
-                                            minimum: 0;
-                                            maximum: 100;
-                                            value <=> manual_fan_speed_val;
-                                            horizontal_stretch: 1;
-                                        }
-                                        IconButton {
-                                            primary: true;
-                                            width: 110px;
-                                            clicked => {
-                                                root.set_fan_speed(selected_fan_index, round(manual_fan_speed_val));
-                                            }
-                                            Text {
-                                                text: "APPLY SPEED";
-                                                font_size: 10px;
-                                                font_weight: 800;
-                                                color: Theme.bg_deep;
-                                                vertical_alignment: center;
-                                            }
-                                        }
-                                        IconButton {
-                                            primary: false;
-                                            width: 140px;
-                                            clicked => {
-                                                root.set_fan_auto(selected_fan_index);
-                                            }
-                                            Text {
-                                                text: "AUTO / FIRMWARE";
-                                                font_size: 10px;
-                                                font_weight: 800;
-                                                color: Theme.text_main;
-                                                vertical_alignment: center;
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
                     }
                 }
 
-                // VIEW 3: POWER & BATTERY STATION
-                if active_side == 3 : ScrollView {
+                // VIEW 4: POWER & BATTERY STATION
+                if active_side == 4 : ScrollView {
                     vertical_stretch: 1;
                     VerticalBox {
                         spacing: 20px;
@@ -1422,8 +1890,8 @@ export component AppWindow inherits Window {
                     }
                 }
 
-                // VIEW 4: SYSTEM DIAGNOSTICS & CONFLICT DOCTOR
-                if active_side == 4 : ScrollView {
+                // VIEW 5: SYSTEM DIAGNOSTICS & CONFLICT DOCTOR
+                if active_side == 5 : ScrollView {
                     vertical_stretch: 1;
                     VerticalBox {
                         spacing: 20px;
@@ -1541,8 +2009,8 @@ export component AppWindow inherits Window {
                     }
                 }
 
-                // VIEW 5: ABOUT VIEW
-                if active_side == 5 : VerticalBox {
+                // VIEW 6: ABOUT VIEW
+                if active_side == 6 : VerticalBox {
                     spacing: 20px;
                     alignment: start;
 
@@ -1706,6 +2174,14 @@ export component AppWindow inherits Window {
                             VerticalBox { spacing: 4px; Text { text: "ACPI PROFILE (quiet/balanced/perf)"; color: Theme.text_muted; font_size: 10px; font_weight: 700; } LineEdit { text <=> current_platform; } }
                         }
                         HorizontalBox {
+                            spacing: 16px;
+                            VerticalBox {
+                                spacing: 4px;
+                                Text { text: "COOLING FAN MODE (Auto / 50% / 75% / 100% Max)"; color: Theme.text_muted; font_size: 10px; font_weight: 700; }
+                                LineEdit { text <=> current_fan_mode; }
+                            }
+                        }
+                        HorizontalBox {
                             spacing: 16px; alignment: end;
                             IconButton {
                                 width: 100px;
@@ -1733,6 +2209,7 @@ export component AppWindow inherits Window {
                                             p_long: current_pl1.to_float(),
                                             epp: current_epp,
                                             platform_profile: current_platform,
+                                            fan_mode: current_fan_mode,
                                             is_system: false,
                                         });
                                         show_create_modal = false;

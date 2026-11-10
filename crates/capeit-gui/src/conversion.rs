@@ -61,7 +61,21 @@ pub fn build_power_profile(
     pl2_w: i32,
     epp: &str,
     platform_profile: &str,
+    fan_mode: &str,
 ) -> PowerProfile {
+    let mut fan_speeds = std::collections::HashMap::new();
+    let trimmed_mode = fan_mode.trim();
+    if trimmed_mode.contains("50") {
+        fan_speeds.insert("0".to_string(), 50);
+        fan_speeds.insert("1".to_string(), 50);
+    } else if trimmed_mode.contains("75") {
+        fan_speeds.insert("0".to_string(), 75);
+        fan_speeds.insert("1".to_string(), 75);
+    } else if trimmed_mode.contains("100") || trimmed_mode.to_lowercase().contains("max") {
+        fan_speeds.insert("0".to_string(), 100);
+        fan_speeds.insert("1".to_string(), 100);
+    }
+
     PowerProfile {
         name: name.to_string(),
         description: description.to_string(),
@@ -97,6 +111,7 @@ pub fn build_power_profile(
             } else {
                 None
             },
+            fan_speeds,
             ..Default::default()
         },
     }

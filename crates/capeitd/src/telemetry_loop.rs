@@ -257,15 +257,19 @@ impl TelemetryLoop {
         };
 
         // 3. Thermal Telemetry
-        let (platform_profile, fan_speeds_rpm, cpu_package_temp_c) =
+        let (platform_profile, available_platform_profiles, fan_speeds_rpm, cpu_package_temp_c) =
             if let Some(thermal) = &self.registry.thermal {
-                let pp = thermal
-                    .get_platform_profile()
-                    .await
-                    .ok()
-                    .filter(|p| !p.current.is_empty())
-                    .map(|p| p.current)
-                    .unwrap_or_else(|| active_profile.to_string());
+                let (pp, avail) = match thermal.get_platform_profile().await {
+                    Ok(p) => (
+                        if !p.current.is_empty() {
+                            p.current
+                        } else {
+                            active_profile.to_string()
+                        },
+                        p.available,
+                    ),
+                    Err(_) => (active_profile.to_string(), Vec::new()),
+                };
 
                 let fans = thermal
                     .get_fan_devices()
@@ -290,9 +294,9 @@ impl TelemetryLoop {
                     .or_else(|| readings.first().map(|s| s.temp_c))
                     .unwrap_or(45.0);
 
-                (pp, fans, temp)
+                (pp, avail, fans, temp)
             } else {
-                (active_profile.to_string(), Vec::new(), 45.0)
+                (active_profile.to_string(), Vec::new(), Vec::new(), 45.0)
             };
 
         // 4. Battery Telemetry
@@ -343,6 +347,7 @@ impl TelemetryLoop {
             ram_used_gb,
             ram_total_gb,
             platform_profile,
+            available_platform_profiles,
             fan_speeds_rpm,
             battery_capacity_pct,
             battery_power_w,
@@ -388,6 +393,11 @@ impl TelemetryLoop {
             ram_used_gb,
             ram_total_gb,
             platform_profile: active_profile.to_string(),
+            available_platform_profiles: vec![
+                "quiet".to_string(),
+                "balanced".to_string(),
+                "performance".to_string(),
+            ],
             fan_speeds_rpm: vec![("Fan 1".to_string(), 1800), ("Fan 2".to_string(), 1800)],
             battery_capacity_pct: 90,
             battery_power_w: 0.0,

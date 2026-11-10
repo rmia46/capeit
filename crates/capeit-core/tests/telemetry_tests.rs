@@ -30,6 +30,11 @@ fn test_telemetry_snapshot_serde_roundtrip() {
         ram_used_gb: 4.8,
         ram_total_gb: 16.0,
         platform_profile: "balanced".to_string(),
+        available_platform_profiles: vec![
+            "quiet".to_string(),
+            "balanced".to_string(),
+            "performance".to_string(),
+        ],
         fan_speeds_rpm: vec![("CPU Fan".to_string(), 2100), ("GPU Fan".to_string(), 0)],
         battery_capacity_pct: 85,
         battery_power_w: 0.0,

@@ -65,6 +65,7 @@ fn test_build_power_profile_conversion() {
         45,
         "performance",
         "performance",
+        "Fixed 75%",
     );
 
     assert_eq!(profile.name, "custom_gaming");
@@ -79,11 +80,12 @@ fn test_build_power_profile_conversion() {
         profile.thermal.platform_profile.as_deref(),
         Some("performance")
     );
+    assert_eq!(profile.thermal.fan_speeds.get("0").copied(), Some(75));
 }
 
 #[test]
 fn test_build_power_profile_zero_unconstrained() {
-    let profile = build_power_profile("unconstrained", "No limits", 0, 0, 0, 0, "", "");
+    let profile = build_power_profile("unconstrained", "No limits", 0, 0, 0, 0, "", "", "Auto");
 
     assert_eq!(profile.name, "unconstrained");
     assert_eq!(profile.cpu.max_frequency_mhz, None);

@@ -264,8 +264,12 @@ async fn main() -> Result<()> {
 }
 
 fn setup_callbacks(ui: &AppWindow, tx: mpsc::Sender<Command>) {
+    let h_apply = ui.as_weak();
     let tx_apply = tx.clone();
     ui.on_apply_profile(move |name| {
+        if let Some(ui) = h_apply.upgrade() {
+            ui.set_active_profile(name.clone());
+        }
         let _ = tx_apply.try_send(Command::ApplyProfile {
             name: name.to_string(),
         });
@@ -282,6 +286,7 @@ fn setup_callbacks(ui: &AppWindow, tx: mpsc::Sender<Command>) {
             p_ui.p_short,
             &p_ui.epp,
             &p_ui.platform_profile,
+            &p_ui.fan_mode,
         );
         let _ = tx_save.try_send(Command::SaveProfile(profile));
     });
@@ -319,43 +324,68 @@ fn setup_callbacks(ui: &AppWindow, tx: mpsc::Sender<Command>) {
         Duration::from_millis(200),
     );
 
+    let h_cpu = ui.as_weak();
     let tx_cpu = debouncer_cpu;
     ui.on_set_cpu_max(move |mhz| {
+        if let Some(ui) = h_cpu.upgrade() {
+            ui.set_active_profile("manual".into());
+        }
         tx_cpu.dispatch(Command::SetCpuMaxClock { mhz: mhz as u32 });
     });
 
+    let h_epp = ui.as_weak();
     let tx_epp = tx.clone();
     ui.on_set_cpu_epp(move |epp| {
+        if let Some(ui) = h_epp.upgrade() {
+            ui.set_active_profile("manual".into());
+        }
         let _ = tx_epp.try_send(Command::SetCpuEpp {
             epp: epp.to_string(),
         });
     });
 
+    let h_limits = ui.as_weak();
     let tx_limits = debouncer_limits;
     ui.on_set_cpu_power_limits(move |pl1, pl2| {
+        if let Some(ui) = h_limits.upgrade() {
+            ui.set_active_profile("manual".into());
+        }
         tx_limits.dispatch(Command::SetCpuPowerLimits {
             pl1_watts: pl1 as u32,
             pl2_watts: pl2 as u32,
         });
     });
 
+    let h_gpu = ui.as_weak();
     let tx_gpu = debouncer_gpu;
     ui.on_set_gpu_clock(move |min_mhz, max_mhz| {
+        if let Some(ui) = h_gpu.upgrade() {
+            ui.set_active_profile("manual".into());
+        }
         tx_gpu.dispatch(Command::SetGpuLockedClocks {
             min_mhz: min_mhz as u32,
             max_mhz: max_mhz as u32,
         });
     });
 
+    let h_gpu_pwr = ui.as_weak();
     let tx_gpu_pwr = debouncer_gpu_pwr;
     ui.on_set_gpu_power_limit(move |watts| {
+        if let Some(ui) = h_gpu_pwr.upgrade() {
+            ui.set_active_profile("manual".into());
+        }
         tx_gpu_pwr.dispatch(Command::SetGpuPowerLimit {
             watts: watts as u32,
         });
     });
 
+    let h_plat = ui.as_weak();
     let tx_plat = tx.clone();
     ui.on_set_platform_profile(move |profile| {
+        if let Some(ui) = h_plat.upgrade() {
+            ui.set_active_profile(profile.clone());
+            ui.set_platform_profile(profile.clone());
+        }
         let _ = tx_plat.try_send(Command::SetPlatformProfile {
             profile: profile.to_string(),
         });
@@ -373,8 +403,12 @@ fn setup_callbacks(ui: &AppWindow, tx: mpsc::Sender<Command>) {
         let _ = tx_ecores.try_send(Command::ToggleECores { enable });
     });
 
+    let h_fan_speed = ui.as_weak();
     let tx_fan_speed = tx.clone();
     ui.on_set_fan_speed(move |fan_idx, speed_pct| {
+        if let Some(ui) = h_fan_speed.upgrade() {
+            ui.set_active_profile("manual".into());
+        }
         let _ = tx_fan_speed.try_send(Command::SetFanSpeed {
             fan_index: fan_idx as usize,
             speed_pct: speed_pct as u8,
@@ -453,26 +487,34 @@ fn populate_profiles(ui: &AppWindow, profile_set: &ProfileSet) {
     let mut ui_profiles: Vec<PowerProfileUI> = profile_set
         .profiles
         .values()
-        .map(|p| PowerProfileUI {
-            name: p.name.clone().into(),
-            description: p.description.clone().into(),
-            cpu_mhz: p.cpu.max_frequency_mhz.unwrap_or(0) as i32,
-            gpu_mhz: p.gpu.locked_clock_mhz.unwrap_or(0) as i32,
-            p_short: p.cpu.pl2_watts.unwrap_or(0) as i32,
-            p_long: p.cpu.pl1_watts.unwrap_or(0) as i32,
-            epp: p
-                .cpu
-                .epp
-                .clone()
-                .unwrap_or_else(|| "auto".to_string())
-                .into(),
-            platform_profile: p
-                .thermal
-                .platform_profile
-                .clone()
-                .unwrap_or_else(|| "auto".to_string())
-                .into(),
-            is_system: p.is_system_default,
+        .map(|p| {
+            let fan_mode_str = match (p.thermal.fan_speeds.get("0"), p.thermal.fan_speeds.get("cpu")) {
+                (Some(&s), _) | (_, Some(&s)) => format!("{s}%"),
+                _ if !p.thermal.fan_curves.is_empty() => "Curve".to_string(),
+                _ => "Auto".to_string(),
+            };
+            PowerProfileUI {
+                name: p.name.clone().into(),
+                description: p.description.clone().into(),
+                cpu_mhz: p.cpu.max_frequency_mhz.unwrap_or(0) as i32,
+                gpu_mhz: p.gpu.locked_clock_mhz.unwrap_or(0) as i32,
+                p_short: p.cpu.pl2_watts.unwrap_or(0) as i32,
+                p_long: p.cpu.pl1_watts.unwrap_or(0) as i32,
+                epp: p
+                    .cpu
+                    .epp
+                    .clone()
+                    .unwrap_or_else(|| "auto".to_string())
+                    .into(),
+                platform_profile: p
+                    .thermal
+                    .platform_profile
+                    .clone()
+                    .unwrap_or_else(|| "auto".to_string())
+                    .into(),
+                fan_mode: fan_mode_str.into(),
+                is_system: p.is_system_default,
+            }
         })
         .collect();
 

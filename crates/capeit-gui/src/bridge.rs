@@ -385,6 +385,14 @@ impl TelemetryCache {
         }
         if diff.platform_profile {
             ui.set_platform_profile(new_snap.platform_profile.clone().into());
+            if !new_snap.available_platform_profiles.is_empty() {
+                let model: Vec<slint::SharedString> = new_snap
+                    .available_platform_profiles
+                    .iter()
+                    .map(|s| s.as_str().into())
+                    .collect();
+                ui.set_available_platform_profiles(slint::ModelRc::new(slint::VecModel::from(model)));
+            }
         }
         if diff.is_throttled {
             ui.set_is_throttled(new_snap.is_throttled);
