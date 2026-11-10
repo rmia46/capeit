@@ -1454,123 +1454,122 @@ export component AppWindow inherits Window {
                 }
             }
         }
+    }
 
-        // Toast Feedback Overlay
-        if show_toast : VerticalBox {
-            alignment: end;
-            padding_bottom: 24px;
+    // Toast Feedback Overlay (Floating directly above root window)
+    if show_toast : Rectangle {
+        x: (parent.width - 360px) / 2;
+        y: parent.height - 46px - 24px;
+        width: 360px;
+        height: 46px;
+        Toast { text: toast_msg; is_error: toast_is_error; }
+    }
+
+    // Create / Edit Profile Modal (True Full-Window Floating Overlay)
+    if show_create_modal : Modal {
+        VerticalBox {
+            alignment: center;
             HorizontalBox {
                 alignment: center;
-                Toast { text: toast_msg; is_error: toast_is_error; }
-            }
-        }
-
-        // Redesigned Create / Edit Profile Modal with Flat 0px Styling and Input Validation
-        if show_create_modal : Modal {
-            VerticalBox {
-                alignment: center;
-                HorizontalBox {
-                    alignment: center;
-                    Card {
-                        width: 520px;
-                        background: Theme.bg_card;
-                        border_color: Theme.accent_red;
-                        VerticalBox {
-                            padding: 24px; spacing: 18px;
-                            HorizontalBox {
-                                alignment: space-between;
-                                Text {
-                                    text: is_editing ? "EDIT HARDWARE PROFILE" : "CREATE HARDWARE PROFILE";
-                                    font_size: 18px; font_weight: 900; color: Theme.accent_red; letter_spacing: 1px;
-                                }
-                                Rectangle {
-                                    background: Theme.accent_glow;
-                                    border_width: 1px;
-                                    border_color: Theme.accent_red;
-                                    height: 22px;
-                                    HorizontalBox {
-                                        padding-left: 6px; padding-right: 6px;
-                                        Text { text: is_editing ? "MODIFYING" : "NEW"; color: Theme.accent_red; font_size: 10px; font_weight: 900; vertical_alignment: center; }
-                                    }
-                                }
+                Card {
+                    width: 520px;
+                    background: Theme.bg_card;
+                    border_color: Theme.accent_red;
+                    VerticalBox {
+                        padding: 24px; spacing: 18px;
+                        HorizontalBox {
+                            alignment: space-between;
+                            Text {
+                                text: is_editing ? "EDIT HARDWARE PROFILE" : "CREATE HARDWARE PROFILE";
+                                font_size: 18px; font_weight: 900; color: Theme.accent_red; letter_spacing: 1px;
                             }
-
-                            if modal_error != "" : Rectangle {
-                                background: #2A080A;
+                            Rectangle {
+                                background: Theme.accent_glow;
                                 border_width: 1px;
-                                border_color: Theme.error;
-                                border_radius: Theme.radius;
-                                height: 32px;
+                                border_color: Theme.accent_red;
+                                height: 22px;
                                 HorizontalBox {
-                                    padding-left: 10px; padding-right: 10px; spacing: 6px; alignment: start;
-                                    VerticalLayout { alignment: center; IconDisplay { icon: IconSet.ShieldAlert; stroke: Theme.error; size: 14px; } }
-                                    Text { text: modal_error; color: Theme.accent_crimson; font_size: 11px; font_weight: 800; vertical_alignment: center; }
+                                    padding-left: 6px; padding-right: 6px;
+                                    Text { text: is_editing ? "MODIFYING" : "NEW"; color: Theme.accent_red; font_size: 10px; font_weight: 900; vertical_alignment: center; }
                                 }
                             }
+                        }
 
-                            VerticalBox {
-                                spacing: 4px;
-                                Text { text: "PROFILE NAME"; color: Theme.text_muted; font_size: 11px; font_weight: 700; }
-                                LineEdit { text <=> current_name; enabled: !is_editing; }
-                            }
-                            VerticalBox {
-                                spacing: 4px;
-                                Text { text: "DESCRIPTION"; color: Theme.text_muted; font_size: 11px; font_weight: 700; }
-                                LineEdit { text <=> current_desc; }
-                            }
+                        if modal_error != "" : Rectangle {
+                            background: #2A080A;
+                            border_width: 1px;
+                            border_color: Theme.error;
+                            border_radius: Theme.radius;
+                            height: 32px;
                             HorizontalBox {
-                                spacing: 16px;
-                                VerticalBox { spacing: 4px; Text { text: "CPU MAX MHZ (0 = UNCONSTRAINED)"; color: Theme.text_muted; font_size: 10px; font_weight: 700; } LineEdit { text <=> current_cpu; } }
-                                VerticalBox { spacing: 4px; Text { text: "GPU LOCK MHZ (0 = DYNAMIC)"; color: Theme.text_muted; font_size: 10px; font_weight: 700; } LineEdit { text <=> current_gpu; } }
+                                padding-left: 10px; padding-right: 10px; spacing: 6px; alignment: start;
+                                VerticalLayout { alignment: center; IconDisplay { icon: IconSet.ShieldAlert; stroke: Theme.error; size: 14px; } }
+                                Text { text: modal_error; color: Theme.accent_crimson; font_size: 11px; font_weight: 800; vertical_alignment: center; }
                             }
-                            HorizontalBox {
-                                spacing: 16px;
-                                VerticalBox { spacing: 4px; Text { text: "PL1 SUSTAINED (W)"; color: Theme.text_muted; font_size: 10px; font_weight: 700; } LineEdit { text <=> current_pl1; } }
-                                VerticalBox { spacing: 4px; Text { text: "PL2 BURST (W)"; color: Theme.text_muted; font_size: 10px; font_weight: 700; } LineEdit { text <=> current_pl2; } }
+                        }
+
+                        VerticalBox {
+                            spacing: 4px;
+                            Text { text: "PROFILE NAME"; color: Theme.text_muted; font_size: 11px; font_weight: 700; }
+                            LineEdit { text <=> current_name; enabled: !is_editing; }
+                        }
+                        VerticalBox {
+                            spacing: 4px;
+                            Text { text: "DESCRIPTION"; color: Theme.text_muted; font_size: 11px; font_weight: 700; }
+                            LineEdit { text <=> current_desc; }
+                        }
+                        HorizontalBox {
+                            spacing: 16px;
+                            VerticalBox { spacing: 4px; Text { text: "CPU MAX MHZ (0 = UNCONSTRAINED)"; color: Theme.text_muted; font_size: 10px; font_weight: 700; } LineEdit { text <=> current_cpu; } }
+                            VerticalBox { spacing: 4px; Text { text: "GPU LOCK MHZ (0 = DYNAMIC)"; color: Theme.text_muted; font_size: 10px; font_weight: 700; } LineEdit { text <=> current_gpu; } }
+                        }
+                        HorizontalBox {
+                            spacing: 16px;
+                            VerticalBox { spacing: 4px; Text { text: "PL1 SUSTAINED (W)"; color: Theme.text_muted; font_size: 10px; font_weight: 700; } LineEdit { text <=> current_pl1; } }
+                            VerticalBox { spacing: 4px; Text { text: "PL2 BURST (W)"; color: Theme.text_muted; font_size: 10px; font_weight: 700; } LineEdit { text <=> current_pl2; } }
+                        }
+                        HorizontalBox {
+                            spacing: 16px;
+                            VerticalBox { spacing: 4px; Text { text: "EPP HINT (powersave/balance_perf/...)"; color: Theme.text_muted; font_size: 10px; font_weight: 700; } LineEdit { text <=> current_epp; } }
+                            VerticalBox { spacing: 4px; Text { text: "ACPI PROFILE (quiet/balanced/perf)"; color: Theme.text_muted; font_size: 10px; font_weight: 700; } LineEdit { text <=> current_platform; } }
+                        }
+                        HorizontalBox {
+                            spacing: 16px; alignment: end;
+                            IconButton {
+                                width: 100px;
+                                clicked => { show_create_modal = false }
+                                HorizontalBox {
+                                    spacing: 6px; alignment: center;
+                                    VerticalLayout { alignment: center; IconDisplay { icon: IconSet.X; size: 14px; stroke: Theme.text_main; } }
+                                    Text { text: "CANCEL"; font_weight: 800; font_size: 11px; vertical_alignment: center; }
+                                }
                             }
-                            HorizontalBox {
-                                spacing: 16px;
-                                VerticalBox { spacing: 4px; Text { text: "EPP HINT (powersave/balance_perf/...)"; color: Theme.text_muted; font_size: 10px; font_weight: 700; } LineEdit { text <=> current_epp; } }
-                                VerticalBox { spacing: 4px; Text { text: "ACPI PROFILE (quiet/balanced/perf)"; color: Theme.text_muted; font_size: 10px; font_weight: 700; } LineEdit { text <=> current_platform; } }
-                            }
-                            HorizontalBox {
-                                spacing: 16px; alignment: end;
-                                IconButton {
-                                    width: 100px;
-                                    clicked => { show_create_modal = false }
-                                    HorizontalBox {
-                                        spacing: 6px; alignment: center;
-                                        VerticalLayout { alignment: center; IconDisplay { icon: IconSet.X; size: 14px; stroke: Theme.text_main; } }
-                                        Text { text: "CANCEL"; font_weight: 800; font_size: 11px; vertical_alignment: center; }
+                            IconButton {
+                                primary: true;
+                                width: 100px;
+                                clicked => {
+                                    if (current_name == "") {
+                                        modal_error = "Profile name cannot be empty.";
+                                    } else {
+                                        modal_error = "";
+                                        root.save_profile({
+                                            name: current_name,
+                                            description: current_desc,
+                                            cpu_mhz: current_cpu.to_float(),
+                                            gpu_mhz: current_gpu.to_float(),
+                                            p_short: current_pl2.to_float(),
+                                            p_long: current_pl1.to_float(),
+                                            epp: current_epp,
+                                            platform_profile: current_platform,
+                                            is_system: false,
+                                        });
+                                        show_create_modal = false;
                                     }
                                 }
-                                IconButton {
-                                    primary: true;
-                                    width: 100px;
-                                    clicked => {
-                                        if (current_name == "") {
-                                            modal_error = "Profile name cannot be empty.";
-                                        } else {
-                                            modal_error = "";
-                                            root.save_profile({
-                                                name: current_name,
-                                                description: current_desc,
-                                                cpu_mhz: current_cpu.to_float(),
-                                                gpu_mhz: current_gpu.to_float(),
-                                                p_short: current_pl2.to_float(),
-                                                p_long: current_pl1.to_float(),
-                                                epp: current_epp,
-                                                platform_profile: current_platform,
-                                                is_system: false,
-                                            });
-                                            show_create_modal = false;
-                                        }
-                                    }
-                                    HorizontalBox {
-                                        spacing: 6px; alignment: center;
-                                        VerticalLayout { alignment: center; IconDisplay { icon: IconSet.Save; size: 14px; stroke: Theme.bg_deep; } }
-                                        Text { text: is_editing ? "UPDATE" : "SAVE"; color: Theme.bg_deep; font_weight: 900; font_size: 11px; vertical_alignment: center; }
-                                    }
+                                HorizontalBox {
+                                    spacing: 6px; alignment: center;
+                                    VerticalLayout { alignment: center; IconDisplay { icon: IconSet.Save; size: 14px; stroke: Theme.bg_deep; } }
+                                    Text { text: is_editing ? "UPDATE" : "SAVE"; color: Theme.bg_deep; font_weight: 900; font_size: 11px; vertical_alignment: center; }
                                 }
                             }
                         }

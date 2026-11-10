@@ -318,8 +318,13 @@ export component ThemedToggle inherits Rectangle {
 }
 
 export component Modal inherits Rectangle {
+    x: 0;
+    y: 0;
+    width: 100%;
+    height: 100%;
     background: Theme.overlay_bg;
-    TouchArea {} // consume clicks
+    TouchArea {} // consume backdrop clicks
+    @children
 }
 
 export component Toast inherits Rectangle {
