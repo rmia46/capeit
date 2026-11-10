@@ -163,9 +163,14 @@ impl LinuxThermalProvider {
         }
 
         // Discover vendor platform fan control:
-        // Acer predator_sense fan_speed node (/sys/devices/platform/acer-wmi/predator_sense/fan_speed)
-        let predator_fan_speed = root.join("sys/devices/platform/acer-wmi/predator_sense/fan_speed");
-        if predator_fan_speed.exists() {
+        // Acer PredatorSense / NitroSense / Linuwu-Sense fan_speed sysfs nodes
+        let vendor_fan_candidates = [
+            root.join("sys/devices/platform/acer-wmi/predator_sense/fan_speed"),
+            root.join("sys/devices/platform/acer-wmi/nitro_sense/fan_speed"),
+            root.join("sys/module/linuwu_sense/drivers/platform:acer-wmi/acer-wmi/predator_sense/fan_speed"),
+            root.join("sys/module/linuwu_sense/drivers/platform:acer-wmi/acer-wmi/nitro_sense/fan_speed"),
+        ];
+        if let Some(predator_fan_speed) = vendor_fan_candidates.into_iter().find(|p| p.exists()) {
             let mut acer_slot = 0;
             let mut attached = false;
             for fan in fans.iter_mut() {
@@ -434,7 +439,7 @@ impl ThermalProvider for LinuxThermalProvider {
                     parts.push("0".to_string());
                 }
                 parts[*slot] = speed_pct.to_string();
-                let content = parts.join(",");
+                let content = format!("{}\n", parts.join(","));
                 fs::write(node_path, content).map_err(HardwareError::Io)?;
                 Ok(())
             }
@@ -477,7 +482,7 @@ impl ThermalProvider for LinuxThermalProvider {
                     parts.push("0".to_string());
                 }
                 parts[*slot] = "0".to_string();
-                let content = parts.join(",");
+                let content = format!("{}\n", parts.join(","));
                 fs::write(node_path, content).map_err(HardwareError::Io)?;
                 Ok(())
             }
