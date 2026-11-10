@@ -34,6 +34,8 @@ fn test_telemetry_snapshot_serde_roundtrip() {
         battery_capacity_pct: 85,
         battery_power_w: 0.0,
         battery_health_pct: 98.5,
+        battery_cycle_count: 142,
+        battery_charge_threshold: Some(80),
     };
 
     let json = serde_json::to_string(&snapshot).expect("serialize snapshot");

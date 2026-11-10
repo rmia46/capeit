@@ -104,4 +104,6 @@ pub struct TelemetrySnapshot {
     pub battery_capacity_pct: u8,
     pub battery_power_w: f32,
     pub battery_health_pct: f32,
+    pub battery_cycle_count: u32,
+    pub battery_charge_threshold: Option<u8>,
 }

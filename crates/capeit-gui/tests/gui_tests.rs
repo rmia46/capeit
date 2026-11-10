@@ -343,6 +343,8 @@ fn test_telemetry_cache_diffing_and_coalescing() {
         battery_capacity_pct: 85,
         battery_health_pct: 99.0,
         battery_power_w: 0.0,
+        battery_cycle_count: 142,
+        battery_charge_threshold: Some(80),
         ..Default::default()
     };
 
@@ -374,10 +376,14 @@ fn test_telemetry_cache_diffing_and_coalescing() {
     let mut snap4 = snap1.clone();
     snap4.cpu_package_temp_c = 65.0;
     snap4.gpu_clock_mhz = 2100;
+    snap4.battery_cycle_count = 150;
+    snap4.battery_charge_threshold = Some(60);
     let diff4 = cache.diff(&snap4);
     assert!(diff4.has_changes());
     assert!(diff4.cpu_temp);
     assert!(diff4.gpu_clock);
+    assert!(diff4.battery_cycle_count);
+    assert!(diff4.battery_charge_threshold);
     assert!(!diff4.cpu_name);
     assert!(!diff4.ram_used);
     assert!(!diff4.ac_connected);
@@ -388,6 +394,8 @@ fn test_telemetry_cache_diffing_and_coalescing() {
         TelemetryCache::apply_diff_to_ui(&ui, &snap4, &diff4);
         assert_eq!(ui.get_cpu_temp(), 65.0);
         assert_eq!(ui.get_gpu_clock(), 2100);
+        assert_eq!(ui.get_battery_cycle_count(), 150);
+        assert_eq!(ui.get_battery_charge_threshold(), 60);
     }
 }
 

@@ -197,14 +197,27 @@ impl TelemetryLoop {
             };
 
         // 4. Battery Telemetry
-        let (ac_connected, battery_capacity_pct, battery_power_w, battery_health_pct) =
-            if let Some(battery) = &self.registry.battery {
-                let ac = battery.is_ac_connected().await.unwrap_or(true);
-                let bt = battery.get_battery_telemetry().await.unwrap_or_default();
-                (ac, bt.capacity_pct, bt.power_w, bt.health_pct)
-            } else {
-                (true, 100, 0.0, 100.0)
-            };
+        let (
+            ac_connected,
+            battery_capacity_pct,
+            battery_power_w,
+            battery_health_pct,
+            battery_cycle_count,
+            battery_charge_threshold,
+        ) = if let Some(battery) = &self.registry.battery {
+            let ac = battery.is_ac_connected().await.unwrap_or(true);
+            let bt = battery.get_battery_telemetry().await.unwrap_or_default();
+            (
+                ac,
+                bt.capacity_pct,
+                bt.power_w,
+                bt.health_pct,
+                bt.cycle_count,
+                bt.charge_threshold_end,
+            )
+        } else {
+            (true, 100, 0.0, 100.0, 0, None)
+        };
 
         TelemetrySnapshot {
             timestamp_epoch_ms: now_ms,
@@ -235,6 +248,8 @@ impl TelemetryLoop {
             battery_capacity_pct,
             battery_power_w,
             battery_health_pct,
+            battery_cycle_count,
+            battery_charge_threshold,
         }
     }
 
@@ -278,6 +293,8 @@ impl TelemetryLoop {
             battery_capacity_pct: 90,
             battery_power_w: 0.0,
             battery_health_pct: 99.0,
+            battery_cycle_count: 50,
+            battery_charge_threshold: Some(80),
         }
     }
 

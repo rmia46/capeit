@@ -139,6 +139,8 @@ pub struct TelemetryDiff {
     pub battery_capacity: bool,
     pub battery_health: bool,
     pub battery_power: bool,
+    pub battery_cycle_count: bool,
+    pub battery_charge_threshold: bool,
 }
 
 impl TelemetryDiff {
@@ -169,6 +171,8 @@ impl TelemetryDiff {
             || self.battery_capacity
             || self.battery_health
             || self.battery_power
+            || self.battery_cycle_count
+            || self.battery_charge_threshold
     }
 }
 
@@ -218,6 +222,8 @@ impl TelemetryCache {
                 battery_capacity: true,
                 battery_health: true,
                 battery_power: true,
+                battery_cycle_count: true,
+                battery_charge_threshold: true,
             };
         };
 
@@ -252,6 +258,8 @@ impl TelemetryCache {
             battery_capacity: prev.battery_capacity_pct != new_snap.battery_capacity_pct,
             battery_health: (prev.battery_health_pct - new_snap.battery_health_pct).abs() > 0.1,
             battery_power: (prev.battery_power_w - new_snap.battery_power_w).abs() > 0.05,
+            battery_cycle_count: prev.battery_cycle_count != new_snap.battery_cycle_count,
+            battery_charge_threshold: prev.battery_charge_threshold != new_snap.battery_charge_threshold,
         }
     }
 
@@ -366,6 +374,14 @@ impl TelemetryCache {
         }
         if diff.battery_power {
             ui.set_battery_power_w(new_snap.battery_power_w);
+        }
+        if diff.battery_cycle_count {
+            ui.set_battery_cycle_count(new_snap.battery_cycle_count as i32);
+        }
+        if diff.battery_charge_threshold {
+            if let Some(threshold) = new_snap.battery_charge_threshold {
+                ui.set_battery_charge_threshold(threshold as i32);
+            }
         }
     }
 }

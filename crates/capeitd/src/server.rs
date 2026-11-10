@@ -55,7 +55,7 @@ impl Default for ServerConfig {
 
         Self {
             socket_path: PathBuf::from(DEFAULT_SOCKET_PATH),
-            socket_permissions: 0o660,
+            socket_permissions: 0o666,
             authorized_group: "capeit".to_string(),
             telemetry_interval: Duration::from_millis(1000),
             broadcast_capacity: 128,
