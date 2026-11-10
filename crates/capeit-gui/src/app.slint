@@ -331,6 +331,8 @@ export component AppWindow inherits Window {
                                 border_radius: Theme.radius;
                                 border_width: 1px;
                                 border_color: active_profile == "powersave" ? Theme.accent_red : Theme.border_muted;
+                                animate background { duration: 150ms; easing: ease-out; }
+                                animate border_color { duration: 150ms; easing: ease-out; }
                                 p_save_touch := TouchArea {
                                     clicked => { root.apply_profile("powersave") }
                                 }
@@ -342,6 +344,7 @@ export component AppWindow inherits Window {
                                         font_weight: 800;
                                         color: active_profile == "powersave" ? Theme.bg_deep : (p_save_touch.has-hover ? Theme.text_main : Theme.text_muted);
                                         vertical_alignment: center;
+                                        animate color { duration: 150ms; }
                                     }
                                 }
                             }
@@ -354,6 +357,8 @@ export component AppWindow inherits Window {
                                 border_radius: Theme.radius;
                                 border_width: 1px;
                                 border_color: active_profile == "balanced" ? Theme.accent_red : Theme.border_muted;
+                                animate background { duration: 150ms; easing: ease-out; }
+                                animate border_color { duration: 150ms; easing: ease-out; }
                                 p_bal_touch := TouchArea {
                                     clicked => { root.apply_profile("balanced") }
                                 }
@@ -365,6 +370,7 @@ export component AppWindow inherits Window {
                                         font_weight: 800;
                                         color: active_profile == "balanced" ? Theme.bg_deep : (p_bal_touch.has-hover ? Theme.text_main : Theme.text_muted);
                                         vertical_alignment: center;
+                                        animate color { duration: 150ms; }
                                     }
                                 }
                             }
@@ -377,6 +383,8 @@ export component AppWindow inherits Window {
                                 border_radius: Theme.radius;
                                 border_width: 1px;
                                 border_color: active_profile == "silent" ? Theme.accent_red : Theme.border_muted;
+                                animate background { duration: 150ms; easing: ease-out; }
+                                animate border_color { duration: 150ms; easing: ease-out; }
                                 p_sil_touch := TouchArea {
                                     clicked => { root.apply_profile("silent") }
                                 }
@@ -388,6 +396,7 @@ export component AppWindow inherits Window {
                                         font_weight: 800;
                                         color: active_profile == "silent" ? Theme.bg_deep : (p_sil_touch.has-hover ? Theme.text_main : Theme.text_muted);
                                         vertical_alignment: center;
+                                        animate color { duration: 150ms; }
                                     }
                                 }
                             }
@@ -400,6 +409,8 @@ export component AppWindow inherits Window {
                                 border_radius: Theme.radius;
                                 border_width: 1px;
                                 border_color: active_profile == "gaming" ? Theme.accent_red : Theme.border_muted;
+                                animate background { duration: 150ms; easing: ease-out; }
+                                animate border_color { duration: 150ms; easing: ease-out; }
                                 p_gam_touch := TouchArea {
                                     clicked => { root.apply_profile("gaming") }
                                 }
@@ -411,6 +422,7 @@ export component AppWindow inherits Window {
                                         font_weight: 800;
                                         color: active_profile == "gaming" ? Theme.bg_deep : (p_gam_touch.has-hover ? Theme.text_main : Theme.text_muted);
                                         vertical_alignment: center;
+                                        animate color { duration: 150ms; }
                                     }
                                 }
                             }
@@ -423,6 +435,8 @@ export component AppWindow inherits Window {
                                 border_radius: Theme.radius;
                                 border_width: 1px;
                                 border_color: active_profile == "performance" ? Theme.accent_red : Theme.border_muted;
+                                animate background { duration: 150ms; easing: ease-out; }
+                                animate border_color { duration: 150ms; easing: ease-out; }
                                 p_perf_touch := TouchArea {
                                     clicked => { root.apply_profile("performance") }
                                 }
@@ -434,6 +448,7 @@ export component AppWindow inherits Window {
                                         font_weight: 800;
                                         color: active_profile == "performance" ? Theme.bg_deep : (p_perf_touch.has-hover ? Theme.text_main : Theme.text_muted);
                                         vertical_alignment: center;
+                                        animate color { duration: 150ms; }
                                     }
                                 }
                             }
@@ -554,6 +569,7 @@ export component AppWindow inherits Window {
                             title: "GPU COCKPIT TELEMETRY";
                             horizontal_stretch: 1;
                             opacity: gpu_is_suspended ? 0.75 : 1.0;
+                            animate opacity { duration: 200ms; easing: ease-out; }
 
                             VerticalBox {
                                 spacing: 12px;
@@ -736,13 +752,16 @@ export component AppWindow inherits Window {
 
                                     Rectangle { width: 1px; background: Theme.border_color; height: 60px; }
 
-                                    // Sharp Parameter Pills
+                                    // Sharp Parameter Pills (Organized into Two Clean Rows to Prevent Clipping)
                                     VerticalBox {
                                         alignment: center;
                                         spacing: 6px;
                                         horizontal_stretch: 1;
+
+                                        // Row 1: Hardware Core Frequency & Power Envelopes
                                         HorizontalBox {
                                             spacing: 8px;
+                                            padding: 0;
                                             alignment: start;
 
                                             // CPU MHz Pill
@@ -751,13 +770,15 @@ export component AppWindow inherits Window {
                                                 border_width: 1px;
                                                 border_color: Theme.border_color;
                                                 border_radius: Theme.radius;
-                                                height: 22px;
+                                                height: 24px;
                                                 HorizontalBox {
-                                                    padding-left: 8px; padding-right: 8px;
+                                                    padding-left: 10px; padding-right: 10px;
+                                                    padding-top: 0; padding-bottom: 0;
+                                                    alignment: center;
                                                     Text {
                                                         text: "CPU: \{p.cpu_mhz > 0 ? "\{p.cpu_mhz} MHz" : "MAX"}";
                                                         color: Theme.text_main;
-                                                        font_size: 10px;
+                                                        font_size: 11px;
                                                         font_weight: 800;
                                                         vertical_alignment: center;
                                                     }
@@ -770,13 +791,15 @@ export component AppWindow inherits Window {
                                                 border_width: 1px;
                                                 border_color: Theme.border_color;
                                                 border_radius: Theme.radius;
-                                                height: 22px;
+                                                height: 24px;
                                                 HorizontalBox {
-                                                    padding-left: 8px; padding-right: 8px;
+                                                    padding-left: 10px; padding-right: 10px;
+                                                    padding-top: 0; padding-bottom: 0;
+                                                    alignment: center;
                                                     Text {
                                                         text: "GPU: \{p.gpu_mhz > 0 ? "\{p.gpu_mhz} MHz" : "AUTO"}";
                                                         color: Theme.text_main;
-                                                        font_size: 10px;
+                                                        font_size: 11px;
                                                         font_weight: 800;
                                                         vertical_alignment: center;
                                                     }
@@ -789,18 +812,27 @@ export component AppWindow inherits Window {
                                                 border_width: 1px;
                                                 border_color: Theme.border_color;
                                                 border_radius: Theme.radius;
-                                                height: 22px;
+                                                height: 24px;
                                                 HorizontalBox {
-                                                    padding-left: 8px; padding-right: 8px;
+                                                    padding-left: 10px; padding-right: 10px;
+                                                    padding-top: 0; padding-bottom: 0;
+                                                    alignment: center;
                                                     Text {
                                                         text: "PL1/PL2: \{p.p_long > 0 ? "\{p.p_long}W" : "AUTO"}/\{p.p_short > 0 ? "\{p.p_short}W" : "AUTO"}";
                                                         color: Theme.accent_crimson;
-                                                        font_size: 10px;
+                                                        font_size: 11px;
                                                         font_weight: 800;
                                                         vertical_alignment: center;
                                                     }
                                                 }
                                             }
+                                        }
+
+                                        // Row 2: Kernel EPP Hint & ACPI Platform Profile
+                                        HorizontalBox {
+                                            spacing: 8px;
+                                            padding: 0;
+                                            alignment: start;
 
                                             // EPP Hint Pill
                                             Rectangle {
@@ -808,13 +840,15 @@ export component AppWindow inherits Window {
                                                 border_width: 1px;
                                                 border_color: Theme.border_color;
                                                 border_radius: Theme.radius;
-                                                height: 22px;
+                                                height: 24px;
                                                 HorizontalBox {
-                                                    padding-left: 8px; padding-right: 8px;
+                                                    padding-left: 10px; padding-right: 10px;
+                                                    padding-top: 0; padding-bottom: 0;
+                                                    alignment: center;
                                                     Text {
                                                         text: "EPP: \{p.epp}";
                                                         color: Theme.text_muted;
-                                                        font_size: 10px;
+                                                        font_size: 11px;
                                                         font_weight: 700;
                                                         vertical_alignment: center;
                                                     }
@@ -827,13 +861,15 @@ export component AppWindow inherits Window {
                                                 border_width: 1px;
                                                 border_color: Theme.border_color;
                                                 border_radius: Theme.radius;
-                                                height: 22px;
+                                                height: 24px;
                                                 HorizontalBox {
-                                                    padding-left: 8px; padding-right: 8px;
+                                                    padding-left: 10px; padding-right: 10px;
+                                                    padding-top: 0; padding-bottom: 0;
+                                                    alignment: center;
                                                     Text {
                                                         text: "ACPI: \{p.platform_profile}";
                                                         color: Theme.text_muted;
-                                                        font_size: 10px;
+                                                        font_size: 11px;
                                                         font_weight: 700;
                                                         vertical_alignment: center;
                                                     }

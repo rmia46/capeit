@@ -7,6 +7,8 @@ export component CyberCard inherits Rectangle {
     border_radius: Theme.radius;
     border_width: 1px;
     border_color: Theme.border_color;
+    animate background { duration: 150ms; easing: ease-out; }
+    animate border_color { duration: 150ms; easing: ease-out; }
 }
 
 export component CyberHubCard inherits Rectangle {
@@ -16,6 +18,8 @@ export component CyberHubCard inherits Rectangle {
     border_radius: Theme.radius;
     border_width: 1px;
     border_color: alert ? Theme.accent_red : Theme.border_color;
+    animate background { duration: 150ms; easing: ease-out; }
+    animate border_color { duration: 150ms; easing: ease-out; }
 
     VerticalBox {
         padding: 16px;
@@ -31,6 +35,7 @@ export component CyberHubCard inherits Rectangle {
                 background: Theme.accent_red;
                 border_radius: 0px;
                 y: (parent.height - self.height) / 2;
+                animate background { duration: 150ms; }
             }
             Text {
                 text: title;
@@ -79,6 +84,7 @@ export component CyberStatBar inherits Rectangle {
                 font_size: 12px;
                 font_weight: 800;
                 vertical_alignment: center;
+                animate color { duration: 150ms; }
             }
         }
         Rectangle {
@@ -87,12 +93,15 @@ export component CyberStatBar inherits Rectangle {
             border_radius: Theme.radius;
             border_width: 1px;
             border_color: alert ? Theme.accent_red : #1F242C;
+            animate border_color { duration: 150ms; }
 
             Rectangle {
                 x: 0;
                 width: parent.width * Math.max(0, Math.min(1, progress));
                 background: alert ? Theme.accent_red : root.bar_color;
                 border_radius: Theme.radius;
+                animate width { duration: 200ms; easing: ease-out; }
+                animate background { duration: 150ms; }
             }
         }
     }
@@ -323,6 +332,7 @@ export component Modal inherits Rectangle {
     width: 100%;
     height: 100%;
     background: Theme.overlay_bg;
+    animate background { duration: 150ms; easing: ease-out; }
     TouchArea {} // consume backdrop clicks
     @children
 }
@@ -337,6 +347,8 @@ export component Toast inherits Rectangle {
     border_radius: Theme.radius;
     height: 46px;
     width: 360px;
+    animate background { duration: 150ms; }
+    animate border_color { duration: 150ms; }
 
     HorizontalBox {
         padding_left: 16px;
