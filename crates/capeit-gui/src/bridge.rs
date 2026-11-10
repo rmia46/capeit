@@ -10,7 +10,7 @@ use tokio_util::codec::Framed;
 
 use capeit_core::profile::ProfileSet;
 use capeit_core::provider::Capability;
-use capeit_core::telemetry::TelemetrySnapshot;
+use capeit_core::telemetry::{FanDevice, TelemetrySnapshot};
 use capeit_proto::codec::CapeitClientCodec;
 use capeit_proto::messages::{ClientMessage, Command, CommandOutput, DaemonMessage};
 
@@ -82,6 +82,30 @@ pub async fn fetch_profiles(
         Some(Ok(other)) => anyhow::bail!("Unexpected response to GetProfiles: {other:?}"),
         Some(Err(e)) => anyhow::bail!("IPC framing error: {e}"),
         None => anyhow::bail!("Daemon disconnected while awaiting profiles"),
+    }
+}
+
+/// Fetches detected cooling fans from the daemon over an existing framed connection.
+pub async fn fetch_fans(
+    client: &mut Framed<UnixStream, CapeitClientCodec>,
+    req_id: u64,
+) -> Result<Vec<FanDevice>> {
+    client
+        .send(ClientMessage::request(req_id, Command::GetFans))
+        .await
+        .context("Failed to send GetFans request")?;
+
+    match client.next().await {
+        Some(Ok(DaemonMessage::Response {
+            result: Ok(CommandOutput::Fans(fans)),
+            ..
+        })) => Ok(fans),
+        Some(Ok(DaemonMessage::Response { result: Err(e), .. })) => {
+            anyhow::bail!("Daemon error: {e}")
+        }
+        Some(Ok(other)) => anyhow::bail!("Unexpected response to GetFans: {other:?}"),
+        Some(Err(e)) => anyhow::bail!("IPC framing error: {e}"),
+        None => anyhow::bail!("Daemon disconnected while awaiting fans"),
     }
 }
 

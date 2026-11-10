@@ -23,6 +23,7 @@ export component AppWindow inherits Window {
     in property <bool> supports_cpu_power_limits: false;
     in property <bool> supports_cpu_epp: false;
     in property <bool> supports_gpu_power_limit: false;
+    in property <bool> supports_fan_control: false;
 
     // Live Telemetry
     in property <string> cpu_name: "Detecting CPU...";
@@ -39,6 +40,10 @@ export component AppWindow inherits Window {
     in property <bool> e_cores_enabled: true;
     in property <int> fan_cpu_rpm: 0;
     in property <int> fan_gpu_rpm: 0;
+    in property <int> fan_cpu_speed_pct: 0;
+    in property <int> fan_gpu_speed_pct: 0;
+    in property <string> fan_cpu_mode: "Auto";
+    in property <string> fan_gpu_mode: "Auto";
     in property <int> vram_used: 0;
     in property <int> vram_total: 0;
     in property <float> ram_used: 0;
@@ -100,6 +105,8 @@ export component AppWindow inherits Window {
     in-out property <float> manual_pl1_val: 45;
     in-out property <float> manual_pl2_val: 55;
     in-out property <float> manual_battery_val: 80;
+    in-out property <int> selected_fan_index: 1;
+    in-out property <float> manual_fan_speed_val: 50;
 
     // Callbacks
     callback apply_profile(string);
@@ -113,6 +120,8 @@ export component AppWindow inherits Window {
     callback set_platform_profile(string);
     callback set_battery_threshold(int);
     callback toggle_e_cores(bool);
+    callback set_fan_speed(int, int);
+    callback set_fan_auto(int);
     callback open_link(string);
     callback copy_diagnostics(string);
 
@@ -1152,6 +1161,133 @@ export component AppWindow inherits Window {
                                         width: 130px;
                                         clicked => { root.set_platform_profile("performance") }
                                         Text { text: "PERFORMANCE"; font_size: 10px; font_weight: 800; color: platform_profile == "performance" ? Theme.bg_deep : Theme.text_main; vertical_alignment: center; }
+                                    }
+                                }
+                            }
+                        }
+
+                        // 6. Fan Speed & Acoustics Tuning Card
+                        HubCard {
+                            title: "FAN ACOUSTICS & SPEED CONTROL";
+                            VerticalBox {
+                                spacing: 14px;
+                                Text {
+                                    text: supports_fan_control
+                                        ? "Direct hardware PWM and vendor platform cooling fan speed override."
+                                        : "Hardware fan control not detected on this system.";
+                                    color: Theme.text_muted;
+                                    font_size: 11px;
+                                }
+
+                                if supports_fan_control : VerticalBox {
+                                    spacing: 12px;
+
+                                    // Fan selector tabs
+                                    HorizontalBox {
+                                        spacing: 10px;
+                                        IconButton {
+                                            primary: selected_fan_index == 1;
+                                            width: 150px;
+                                            clicked => { selected_fan_index = 1; }
+                                            Text {
+                                                text: "CPU FAN (FAN 1)";
+                                                font_size: 10px;
+                                                font_weight: 800;
+                                                color: selected_fan_index == 1 ? Theme.bg_deep : Theme.text_main;
+                                                vertical_alignment: center;
+                                            }
+                                        }
+                                        IconButton {
+                                            primary: selected_fan_index == 2;
+                                            width: 150px;
+                                            clicked => { selected_fan_index = 2; }
+                                            Text {
+                                                text: "GPU FAN (FAN 2)";
+                                                font_size: 10px;
+                                                font_weight: 800;
+                                                color: selected_fan_index == 2 ? Theme.bg_deep : Theme.text_main;
+                                                vertical_alignment: center;
+                                            }
+                                        }
+                                    }
+
+                                    // Real-time RPM & current speed %
+                                    HorizontalBox {
+                                        spacing: 20px;
+                                        MiniStat {
+                                            label: selected_fan_index == 1 ? "CPU TACHOMETER" : "GPU TACHOMETER";
+                                            value: (selected_fan_index == 1 ? fan_cpu_rpm : fan_gpu_rpm) > 0
+                                                ? "\{selected_fan_index == 1 ? fan_cpu_rpm : fan_gpu_rpm} RPM"
+                                                : "PASSIVE (0 RPM)";
+                                            progress: (selected_fan_index == 1 ? fan_cpu_rpm : fan_gpu_rpm) / 6000.0;
+                                            bar_color: Theme.accent_red;
+                                            horizontal_stretch: 1;
+                                            IconDisplay { icon: IconSet.Fan; stroke: Theme.accent_red; size: 14px; }
+                                        }
+                                        MiniStat {
+                                            label: "OPERATING MODE";
+                                            value: selected_fan_index == 1
+                                                ? (fan_cpu_speed_pct > 0 ? "\{fan_cpu_speed_pct}% (Manual)" : fan_cpu_mode)
+                                                : (fan_gpu_speed_pct > 0 ? "\{fan_gpu_speed_pct}% (Manual)" : fan_gpu_mode);
+                                            progress: (selected_fan_index == 1 ? fan_cpu_speed_pct : fan_gpu_speed_pct) / 100.0;
+                                            bar_color: Theme.accent_crimson;
+                                            horizontal_stretch: 1;
+                                            IconDisplay { icon: IconSet.Gauge; stroke: Theme.accent_crimson; size: 14px; }
+                                        }
+                                    }
+
+                                    // Slider for Manual Speed % with Apply button & Auto/Firmware button
+                                    HorizontalBox {
+                                        spacing: 12px;
+                                        Text {
+                                            text: "MANUAL SPEED:";
+                                            font_size: 11px;
+                                            font_weight: 700;
+                                            color: Theme.text_main;
+                                            vertical_alignment: center;
+                                        }
+                                        Text {
+                                            text: "\{round(manual_fan_speed_val)}%";
+                                            font_size: 12px;
+                                            font_weight: 800;
+                                            color: Theme.accent_red;
+                                            width: 45px;
+                                            vertical_alignment: center;
+                                        }
+                                        ThemedSlider {
+                                            minimum: 0;
+                                            maximum: 100;
+                                            value <=> manual_fan_speed_val;
+                                            horizontal_stretch: 1;
+                                        }
+                                        IconButton {
+                                            primary: true;
+                                            width: 110px;
+                                            clicked => {
+                                                root.set_fan_speed(selected_fan_index, round(manual_fan_speed_val));
+                                            }
+                                            Text {
+                                                text: "APPLY SPEED";
+                                                font_size: 10px;
+                                                font_weight: 800;
+                                                color: Theme.bg_deep;
+                                                vertical_alignment: center;
+                                            }
+                                        }
+                                        IconButton {
+                                            primary: false;
+                                            width: 140px;
+                                            clicked => {
+                                                root.set_fan_auto(selected_fan_index);
+                                            }
+                                            Text {
+                                                text: "AUTO / FIRMWARE";
+                                                font_size: 10px;
+                                                font_weight: 800;
+                                                color: Theme.text_main;
+                                                vertical_alignment: center;
+                                            }
+                                        }
                                     }
                                 }
                             }

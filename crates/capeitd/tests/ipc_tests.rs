@@ -527,3 +527,81 @@ async fn test_tier2_authorization_and_safety_validation() {
         let _ = handle2.await;
     }
 }
+
+#[tokio::test]
+async fn test_fan_commands_over_ipc() {
+    use capeit_core::telemetry::{CurvePoint, FanCurve};
+
+    let (_dir, socket_path, cancel_token, server_handle) =
+        spawn_test_server(Duration::from_millis(100), None).await;
+
+    let stream = UnixStream::connect(&socket_path)
+        .await
+        .expect("Failed to connect");
+    let mut client = Framed::new(stream, CapeitClientCodec::new());
+
+    // 1. GetFans query
+    client
+        .send(ClientMessage::request(10, Command::GetFans))
+        .await
+        .expect("Failed to send GetFans");
+
+    let resp = client.next().await.unwrap().unwrap();
+    match resp {
+        DaemonMessage::Response {
+            request_id: 10,
+            result: Ok(CommandOutput::Fans(_fans)),
+        } => {}
+        other => panic!("Expected CommandOutput::Fans, got {other:?}"),
+    }
+
+    // 2. SetFanSpeed validation check (>100% fails)
+    client
+        .send(ClientMessage::request(
+            11,
+            Command::SetFanSpeed {
+                fan_index: 1,
+                speed_pct: 120,
+            },
+        ))
+        .await
+        .expect("Failed to send SetFanSpeed");
+
+    let resp = client.next().await.unwrap().unwrap();
+    match resp {
+        DaemonMessage::Response {
+            request_id: 11,
+            result: Err(e),
+        } => {
+            assert!(e.contains("100"));
+        }
+        other => panic!("Expected error for >100% speed, got {other:?}"),
+    }
+
+    // 3. SetFanCurve valid
+    let curve = FanCurve::new(
+        "1",
+        "cpu_package",
+        vec![
+            CurvePoint::new(45.0, 30),
+            CurvePoint::new(75.0, 80),
+        ],
+        2.0,
+    );
+    client
+        .send(ClientMessage::request(12, Command::SetFanCurve { curve }))
+        .await
+        .expect("Failed to send SetFanCurve");
+
+    let resp = client.next().await.unwrap().unwrap();
+    match resp {
+        DaemonMessage::Response {
+            request_id: 12,
+            result: Ok(CommandOutput::Empty),
+        } => {}
+        other => panic!("Expected CommandOutput::Empty, got {other:?}"),
+    }
+
+    cancel_token.cancel();
+    let _ = server_handle.await;
+}

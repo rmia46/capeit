@@ -183,6 +183,7 @@ async fn test_ipc_client_bridge_mock_server() {
                                 },
                                 thermal: ThermalProfileConfig {
                                     platform_profile: Some("performance".to_string()),
+                                    ..Default::default()
                                 },
                             },
                         );

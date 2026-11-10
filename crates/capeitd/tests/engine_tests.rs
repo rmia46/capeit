@@ -356,6 +356,7 @@ async fn test_transactional_rollback_on_gpu_failure() {
         },
         thermal: ThermalProfileConfig {
             platform_profile: Some("performance".to_string()),
+            ..Default::default()
         },
     };
 
@@ -428,6 +429,7 @@ async fn test_transaction_commits_when_all_succeed() {
         },
         thermal: ThermalProfileConfig {
             platform_profile: Some("performance".to_string()),
+            ..Default::default()
         },
     };
 

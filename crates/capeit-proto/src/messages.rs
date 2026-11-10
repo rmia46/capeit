@@ -1,6 +1,6 @@
 use capeit_core::profile::{PowerProfile, ProfileSet};
 use capeit_core::provider::Capability;
-use capeit_core::telemetry::TelemetrySnapshot;
+use capeit_core::telemetry::{FanCurve, FanDevice, TelemetrySnapshot};
 use serde::{Deserialize, Serialize};
 
 /// Wrapper envelope associating a unique request identifier with a client command.
@@ -49,6 +49,12 @@ pub enum Command {
 
     SetPlatformProfile { profile: String },
     SetBatteryChargeThreshold { stop_pct: u8 },
+
+    // Fan Controls
+    GetFans,
+    SetFanSpeed { fan_index: usize, speed_pct: u8 },
+    SetFanAuto { fan_index: usize },
+    SetFanCurve { curve: FanCurve },
 }
 
 /// Root framing type for messages transmitted from client to daemon.
@@ -81,6 +87,7 @@ pub enum CommandOutput {
     Telemetry(TelemetrySnapshot),
     Profiles(ProfileSet),
     ProfileApplied { name: String },
+    Fans(Vec<FanDevice>),
 }
 
 /// Root framing type for messages transmitted from daemon to client.

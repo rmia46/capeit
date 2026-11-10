@@ -97,6 +97,7 @@ pub fn build_power_profile(
             } else {
                 None
             },
+            ..Default::default()
         },
     }
 }

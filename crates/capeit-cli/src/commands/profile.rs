@@ -423,6 +423,7 @@ async fn create_profile(
         },
         thermal: ThermalProfileConfig {
             platform_profile: args.platform_profile,
+            ..Default::default()
         },
     };
 

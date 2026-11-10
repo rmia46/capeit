@@ -1,6 +1,6 @@
-use crate::error::HardwareResult;
+use crate::error::{HardwareError, HardwareResult};
 use crate::telemetry::{
-    BatteryTelemetry, FanDevice, GpuTelemetry, PlatformProfileInfo, SensorReading,
+    BatteryTelemetry, FanCurve, FanDevice, GpuTelemetry, PlatformProfileInfo, SensorReading,
 };
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
@@ -23,6 +23,8 @@ pub enum CapabilityKind {
     PlatformProfile,
     FanSpeedMonitoring,
     FanSpeedManualOverride,
+    FanSpeedControl,
+    FanCurveControl,
     BatteryChargeThreshold,
 }
 
@@ -174,6 +176,27 @@ pub trait ThermalProvider: HardwareProvider {
 
     /// Retrieve RPM speeds and status of detected cooling fans.
     async fn get_fan_devices(&self) -> HardwareResult<Vec<FanDevice>>;
+
+    /// Set manual fan speed percentage (0..100) on a specific fan.
+    async fn set_fan_speed(&self, _fan_index: usize, _speed_pct: u8) -> HardwareResult<()> {
+        Err(HardwareError::Unsupported(
+            "Fan speed control not supported by provider".into(),
+        ))
+    }
+
+    /// Restore automated / firmware fan speed control on a specific fan.
+    async fn set_fan_auto(&self, _fan_index: usize) -> HardwareResult<()> {
+        Err(HardwareError::Unsupported(
+            "Fan speed control not supported by provider".into(),
+        ))
+    }
+
+    /// Configure dynamic temperature-driven fan curve for a cooling fan.
+    async fn set_fan_curve(&self, _curve: &FanCurve) -> HardwareResult<()> {
+        Err(HardwareError::Unsupported(
+            "Fan curve control not supported by provider".into(),
+        ))
+    }
 }
 
 /// Abstract battery power status, capacity, and charge threshold interface.

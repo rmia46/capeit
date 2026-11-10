@@ -1,3 +1,4 @@
+use crate::telemetry::FanCurve;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
@@ -37,14 +38,20 @@ pub struct GpuProfileConfig {
 }
 
 /// Thermal and platform profile parameters configured by a profile.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
 pub struct ThermalProfileConfig {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub platform_profile: Option<String>,
+
+    #[serde(default, skip_serializing_if = "HashMap::is_empty")]
+    pub fan_curves: HashMap<String, FanCurve>,
+
+    #[serde(default, skip_serializing_if = "HashMap::is_empty")]
+    pub fan_speeds: HashMap<String, u8>,
 }
 
 /// A compound, synchronized hardware tuning profile.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct PowerProfile {
     pub name: String,
     #[serde(default)]
@@ -73,7 +80,7 @@ impl PowerProfile {
 }
 
 /// Global profile repository and automated switching rules.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct ProfileSet {
     pub default_ac_profile: String,
     pub default_battery_profile: String,
@@ -114,6 +121,7 @@ impl ProfileSet {
                 },
                 thermal: ThermalProfileConfig {
                     platform_profile: Some("low-power".to_string()),
+                    ..Default::default()
                 },
             },
         );
@@ -142,6 +150,7 @@ impl ProfileSet {
                 },
                 thermal: ThermalProfileConfig {
                     platform_profile: Some("balanced".to_string()),
+                    ..Default::default()
                 },
             },
         );
@@ -168,6 +177,7 @@ impl ProfileSet {
                 },
                 thermal: ThermalProfileConfig {
                     platform_profile: Some("quiet".to_string()),
+                    ..Default::default()
                 },
             },
         );
@@ -196,6 +206,7 @@ impl ProfileSet {
                 },
                 thermal: ThermalProfileConfig {
                     platform_profile: Some("balanced-performance".to_string()),
+                    ..Default::default()
                 },
             },
         );
@@ -223,6 +234,7 @@ impl ProfileSet {
                 },
                 thermal: ThermalProfileConfig {
                     platform_profile: Some("performance".to_string()),
+                    ..Default::default()
                 },
             },
         );

@@ -21,6 +21,6 @@ pub use provider::{
 pub use registry::ProviderRegistry;
 pub use safety::{SafeCpuClock, SafeWatts};
 pub use telemetry::{
-    BatteryTelemetry, FanDevice, GpuTelemetry, PlatformProfileInfo, SensorReading,
-    TelemetrySnapshot,
+    BatteryTelemetry, CurvePoint, FanCurve, FanDevice, FanMode, GpuTelemetry, PlatformProfileInfo,
+    SensorReading, TelemetrySnapshot,
 };

@@ -17,6 +17,9 @@ pub enum HardwareError {
     #[error("Unsupported capability: {0:?}")]
     UnsupportedCapability(CapabilityKind),
 
+    #[error("Unsupported operation: {0}")]
+    Unsupported(String),
+
     #[error("Validation error: {0}")]
     Validation(#[from] ValidationError),
 

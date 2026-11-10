@@ -1,9 +1,11 @@
-use std::sync::Arc;
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tokio::sync::{broadcast, RwLock};
 use tokio_util::sync::CancellationToken;
 use tracing::{debug, info};
 
+use capeit_core::profile::ProfileSet;
 use capeit_core::registry::ProviderRegistry;
 use capeit_core::telemetry::TelemetrySnapshot;
 
@@ -15,7 +17,9 @@ pub struct TelemetryLoop {
     broadcast_tx: broadcast::Sender<TelemetrySnapshot>,
     latest_snapshot: Arc<RwLock<TelemetrySnapshot>>,
     active_profile: Arc<RwLock<String>>,
+    profiles: Option<Arc<RwLock<ProfileSet>>>,
     cancellation_token: CancellationToken,
+    last_eval_state: Mutex<HashMap<usize, (f32, u8)>>,
 }
 
 impl TelemetryLoop {
@@ -33,8 +37,15 @@ impl TelemetryLoop {
             broadcast_tx,
             latest_snapshot,
             active_profile,
+            profiles: None,
             cancellation_token,
+            last_eval_state: Mutex::new(HashMap::new()),
         }
+    }
+
+    pub fn with_profiles(mut self, profiles: Arc<RwLock<ProfileSet>>) -> Self {
+        self.profiles = Some(profiles);
+        self
     }
 
     /// Spawns the telemetry loop on the tokio runtime and returns the task handle.
@@ -42,6 +53,90 @@ impl TelemetryLoop {
         tokio::spawn(async move {
             self.run().await;
         })
+    }
+
+    /// Restores all controllable fans to firmware/auto control.
+    pub async fn restore_fans_to_auto(registry: &ProviderRegistry) {
+        if let Some(thermal) = &registry.thermal {
+            if let Ok(fans) = thermal.get_fan_devices().await {
+                for fan in fans {
+                    if fan.is_controllable {
+                        debug!(
+                            "Emergency Watchdog: restoring fan {} (idx {}) to auto",
+                            fan.label, fan.index
+                        );
+                        let _ = thermal.set_fan_auto(fan.index).await;
+                    }
+                }
+            }
+        }
+    }
+
+    /// Evaluates active fan curves against real-time temperatures with hysteresis damping.
+    async fn evaluate_fan_curves(&self, snapshot: &TelemetrySnapshot, active_profile: &str) {
+        let thermal = match &self.registry.thermal {
+            Some(t) => t,
+            None => return,
+        };
+
+        let mut curves: Vec<capeit_core::telemetry::FanCurve> = Vec::new();
+        if let Some(profiles_lock) = &self.profiles {
+            let profiles = profiles_lock.read().await;
+            if let Some(prof) = profiles.get(active_profile) {
+                for curve in prof.thermal.fan_curves.values() {
+                    curves.push(curve.clone());
+                }
+            }
+        }
+
+        if curves.is_empty() {
+            return;
+        }
+
+        let fan_devices = match thermal.get_fan_devices().await {
+            Ok(f) => f,
+            Err(_) => return,
+        };
+
+        for curve in &curves {
+            let target_fan = fan_devices.iter().find(|d| {
+                d.index.to_string() == curve.fan_id
+                    || d.label.to_lowercase().contains(&curve.fan_id.to_lowercase())
+            }).or_else(|| fan_devices.first());
+
+            let fan = match target_fan {
+                Some(f) if f.is_controllable => f,
+                _ => continue,
+            };
+
+            let temp_c = match curve.sensor_source.to_lowercase().as_str() {
+                "gpu" | "gpu_core" => snapshot.gpu_temp_c,
+                "max" => snapshot.cpu_package_temp_c.max(snapshot.gpu_temp_c),
+                _ => snapshot.cpu_package_temp_c,
+            };
+
+            let (last_temp, last_speed) = {
+                let last_eval = self.last_eval_state.lock().unwrap();
+                last_eval.get(&fan.index).copied().unwrap_or((0.0, 0))
+            };
+
+            let should_update = last_speed == 0
+                || temp_c >= last_temp
+                || (last_temp - temp_c) >= curve.hysteresis_c;
+
+            if should_update {
+                let target_speed = curve.interpolate_speed(temp_c);
+                if target_speed != last_speed {
+                    debug!(
+                        "Fan curve evaluator: fan {} at {:.1}°C -> applying {}% (prior: {}%)",
+                        fan.index, temp_c, target_speed, last_speed
+                    );
+                    let _ = thermal.set_fan_speed(fan.index, target_speed).await;
+                    let mut last_eval = self.last_eval_state.lock().unwrap();
+                    last_eval.insert(fan.index, (temp_c, target_speed));
+                }
+            }
+        }
     }
 
     /// Executes the periodic sampling and broadcast loop until cancelled.
@@ -55,7 +150,8 @@ impl TelemetryLoop {
         loop {
             tokio::select! {
                 _ = self.cancellation_token.cancelled() => {
-                    info!("Telemetry sampling loop received cancellation signal");
+                    info!("Telemetry sampling loop received cancellation signal; restoring fans to auto");
+                    Self::restore_fans_to_auto(&self.registry).await;
                     break;
                 }
                 _ = ticker.tick() => {
@@ -69,6 +165,9 @@ impl TelemetryLoop {
                         let mut lock = self.latest_snapshot.write().await;
                         *lock = snapshot.clone();
                     }
+
+                    // Active fan curve evaluator
+                    self.evaluate_fan_curves(&snapshot, &active_profile).await;
 
                     // Broadcast snapshot; if no active subscribers are listening, ignore SendError
                     let subscriber_count = self.broadcast_tx.receiver_count();
@@ -341,5 +440,16 @@ impl TelemetryLoop {
             }
         }
         (4.0, 16.0)
+    }
+}
+
+impl Drop for TelemetryLoop {
+    fn drop(&mut self) {
+        let registry = self.registry.clone();
+        if let Ok(handle) = tokio::runtime::Handle::try_current() {
+            handle.spawn(async move {
+                Self::restore_fans_to_auto(&registry).await;
+            });
+        }
     }
 }

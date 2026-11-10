@@ -1,13 +1,15 @@
 use async_trait::async_trait;
+use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::RwLock;
 use tracing::debug;
 
 use capeit_core::error::{HardwareError, HardwareResult};
 use capeit_core::provider::{
     AccessMode, Capability, CapabilityKind, HardwareProvider, ProviderDescriptor, ThermalProvider,
 };
-use capeit_core::telemetry::{FanDevice, PlatformProfileInfo, SensorReading};
+use capeit_core::telemetry::{FanCurve, FanDevice, FanMode, PlatformProfileInfo, SensorReading};
 
 #[derive(Debug, Clone)]
 pub struct SensorInfo {
@@ -16,11 +18,25 @@ pub struct SensorInfo {
     pub crit_c: f32,
 }
 
+/// Fan speed actuation mechanism detected for a cooling fan.
+#[derive(Debug, Clone)]
+pub enum FanControl {
+    HwmonPwm {
+        pwm_path: PathBuf,
+        pwm_enable_path: Option<PathBuf>,
+    },
+    AcerWmi {
+        node_path: PathBuf,
+        fan_index: usize,
+    },
+}
+
 #[derive(Debug, Clone)]
 pub struct FanInfo {
     pub index: usize,
     pub label: String,
     pub input_path: PathBuf,
+    pub control: Option<FanControl>,
 }
 
 /// Linux thermal and platform profile provider using ACPI and hwmon.
@@ -32,6 +48,7 @@ pub struct LinuxThermalProvider {
     platform_profile_path: PathBuf,
     sensors: Vec<SensorInfo>,
     fans: Vec<FanInfo>,
+    fan_curves: RwLock<HashMap<String, FanCurve>>,
 }
 
 impl LinuxThermalProvider {
@@ -101,10 +118,13 @@ impl LinuxThermalProvider {
                         }
                     }
 
-                    // Discover fan tachometers (fan1..fan8)
+                    // Discover cooling fans (fan1..fan8 or pwm1..pwm8)
                     for i in 1..=8 {
                         let fan_file = p.join(format!("fan{}_input", i));
-                        if fan_file.exists() {
+                        let pwm_file = p.join(format!("pwm{}", i));
+                        let pwm_enable_file = p.join(format!("pwm{}_enable", i));
+
+                        if fan_file.exists() || pwm_file.exists() {
                             let label_file = p.join(format!("fan{}_label", i));
                             let label = fs::read_to_string(&label_file)
                                 .map(|s| s.trim().to_string())
@@ -116,15 +136,67 @@ impl LinuxThermalProvider {
                                     }
                                 });
 
+                            let control = if pwm_file.exists() {
+                                Some(FanControl::HwmonPwm {
+                                    pwm_path: pwm_file,
+                                    pwm_enable_path: if pwm_enable_file.exists() {
+                                        Some(pwm_enable_file)
+                                    } else {
+                                        None
+                                    },
+                                })
+                            } else {
+                                None
+                            };
+
                             let fan_idx = fans.len() + 1;
                             fans.push(FanInfo {
                                 index: fan_idx,
                                 label,
                                 input_path: fan_file,
+                                control,
                             });
                         }
                     }
                 }
+            }
+        }
+
+        // Discover vendor platform fan control:
+        // Acer predator_sense fan_speed node (/sys/devices/platform/acer-wmi/predator_sense/fan_speed)
+        let predator_fan_speed = root.join("sys/devices/platform/acer-wmi/predator_sense/fan_speed");
+        if predator_fan_speed.exists() {
+            let mut acer_slot = 0;
+            let mut attached = false;
+            for fan in fans.iter_mut() {
+                if fan.control.is_none() {
+                    fan.control = Some(FanControl::AcerWmi {
+                        node_path: predator_fan_speed.clone(),
+                        fan_index: acer_slot,
+                    });
+                    acer_slot += 1;
+                    attached = true;
+                }
+            }
+            if !attached && fans.is_empty() {
+                fans.push(FanInfo {
+                    index: 1,
+                    label: "CPU Fan".to_string(),
+                    input_path: PathBuf::new(),
+                    control: Some(FanControl::AcerWmi {
+                        node_path: predator_fan_speed.clone(),
+                        fan_index: 0,
+                    }),
+                });
+                fans.push(FanInfo {
+                    index: 2,
+                    label: "GPU Fan".to_string(),
+                    input_path: PathBuf::new(),
+                    control: Some(FanControl::AcerWmi {
+                        node_path: predator_fan_speed,
+                        fan_index: 1,
+                    }),
+                });
             }
         }
 
@@ -142,6 +214,7 @@ impl LinuxThermalProvider {
             platform_profile_path: pp_path,
             sensors,
             fans,
+            fan_curves: RwLock::new(HashMap::new()),
         })
     }
 
@@ -179,6 +252,19 @@ impl HardwareProvider for LinuxThermalProvider {
                 CapabilityKind::FanSpeedMonitoring,
                 AccessMode::ReadOnly,
                 "Real-time cooling fan tachometer RPM monitoring",
+            ));
+        }
+
+        if self.fans.iter().any(|f| f.control.is_some()) {
+            caps.push(Capability::new(
+                CapabilityKind::FanSpeedControl,
+                AccessMode::ReadWrite,
+                "Real-time cooling fan speed control (0-100%)",
+            ));
+            caps.push(Capability::new(
+                CapabilityKind::FanCurveControl,
+                AccessMode::ReadWrite,
+                "Dynamic thermal sensor fan curve control",
             ));
         }
 
@@ -246,18 +332,172 @@ impl ThermalProvider for LinuxThermalProvider {
     async fn get_fan_devices(&self) -> HardwareResult<Vec<FanDevice>> {
         let mut devices = Vec::with_capacity(self.fans.len());
         for fan in &self.fans {
-            let rpm = fs::read_to_string(&fan.input_path)
-                .ok()
-                .and_then(|s| s.trim().parse::<u32>().ok())
-                .unwrap_or(0);
+            let rpm = if fan.input_path.as_os_str().is_empty() {
+                0
+            } else {
+                fs::read_to_string(&fan.input_path)
+                    .ok()
+                    .and_then(|s| s.trim().parse::<u32>().ok())
+                    .unwrap_or(0)
+            };
+
+            let (is_controllable, pwm_path, pwm_enable_path, current_speed_pct, mode) = match &fan.control {
+                Some(FanControl::HwmonPwm { pwm_path, pwm_enable_path }) => {
+                    let speed = fs::read_to_string(pwm_path)
+                        .ok()
+                        .and_then(|s| s.trim().parse::<u32>().ok())
+                        .map(|v| ((v * 100) / 255).min(100) as u8);
+
+                    let mode = if let Some(enable_p) = pwm_enable_path {
+                        let enable_val = fs::read_to_string(enable_p).unwrap_or_default();
+                        match enable_val.trim() {
+                            "1" => speed.map(FanMode::Fixed).unwrap_or(FanMode::Fixed(0)),
+                            "2" => FanMode::Auto,
+                            _ => FanMode::Auto,
+                        }
+                    } else if let Some(s) = speed {
+                        FanMode::Fixed(s)
+                    } else {
+                        FanMode::Auto
+                    };
+
+                    (
+                        true,
+                        Some(pwm_path.display().to_string()),
+                        pwm_enable_path.as_ref().map(|p| p.display().to_string()),
+                        speed,
+                        mode,
+                    )
+                }
+                Some(FanControl::AcerWmi { node_path, fan_index }) => {
+                    let raw = fs::read_to_string(node_path).unwrap_or_default();
+                    let parts: Vec<&str> = raw.trim().split(',').map(|s| s.trim()).collect();
+                    let speed_val = parts.get(*fan_index).and_then(|s| s.parse::<u8>().ok());
+                    let (speed, mode) = match speed_val {
+                        Some(0) | None => (None, FanMode::Auto),
+                        Some(s) => (Some(s), FanMode::Fixed(s)),
+                    };
+
+                    (
+                        true,
+                        Some(node_path.display().to_string()),
+                        None,
+                        speed,
+                        mode,
+                    )
+                }
+                None => (false, None, None, None, FanMode::Auto),
+            };
 
             devices.push(FanDevice {
                 index: fan.index,
                 label: fan.label.clone(),
                 current_rpm: rpm,
-                is_controllable: false,
+                is_controllable,
+                pwm_path,
+                pwm_enable_path,
+                current_speed_pct,
+                mode,
             });
         }
         Ok(devices)
     }
+
+    async fn set_fan_speed(&self, fan_index: usize, speed_pct: u8) -> HardwareResult<()> {
+        let fan = self
+            .fans
+            .iter()
+            .find(|f| f.index == fan_index)
+            .ok_or_else(|| HardwareError::NotFound(format!("Fan index {fan_index} not found")))?;
+
+        let speed_pct = speed_pct.min(100);
+
+        match &fan.control {
+            Some(FanControl::HwmonPwm { pwm_path, pwm_enable_path }) => {
+                if let Some(enable_p) = pwm_enable_path {
+                    fs::write(enable_p, "1").map_err(HardwareError::Io)?;
+                }
+                let pwm_val = ((speed_pct as u32 * 255) / 100) as u8;
+                fs::write(pwm_path, format!("{pwm_val}\n")).map_err(HardwareError::Io)?;
+                Ok(())
+            }
+            Some(FanControl::AcerWmi { node_path, fan_index: slot }) => {
+                let raw = fs::read_to_string(node_path).unwrap_or_default();
+                let mut parts: Vec<String> = raw
+                    .trim()
+                    .split(',')
+                    .map(|s| s.trim().to_string())
+                    .filter(|s| !s.is_empty())
+                    .collect();
+
+                while parts.len() <= *slot {
+                    parts.push("0".to_string());
+                }
+                parts[*slot] = speed_pct.to_string();
+                let content = parts.join(",");
+                fs::write(node_path, content).map_err(HardwareError::Io)?;
+                Ok(())
+            }
+            None => Err(HardwareError::Unsupported(format!(
+                "Fan {} is not controllable",
+                fan.label
+            ))),
+        }
+    }
+
+    async fn set_fan_auto(&self, fan_index: usize) -> HardwareResult<()> {
+        let fan = self
+            .fans
+            .iter()
+            .find(|f| f.index == fan_index)
+            .ok_or_else(|| HardwareError::NotFound(format!("Fan index {fan_index} not found")))?;
+
+        match &fan.control {
+            Some(FanControl::HwmonPwm { pwm_enable_path, .. }) => {
+                if let Some(enable_p) = pwm_enable_path {
+                    fs::write(enable_p, "2").map_err(HardwareError::Io)?;
+                    Ok(())
+                } else {
+                    Err(HardwareError::Unsupported(format!(
+                        "Fan {} lacks pwmX_enable control node",
+                        fan.label
+                    )))
+                }
+            }
+            Some(FanControl::AcerWmi { node_path, fan_index: slot }) => {
+                let raw = fs::read_to_string(node_path).unwrap_or_default();
+                let mut parts: Vec<String> = raw
+                    .trim()
+                    .split(',')
+                    .map(|s| s.trim().to_string())
+                    .filter(|s| !s.is_empty())
+                    .collect();
+
+                while parts.len() <= *slot {
+                    parts.push("0".to_string());
+                }
+                parts[*slot] = "0".to_string();
+                let content = parts.join(",");
+                fs::write(node_path, content).map_err(HardwareError::Io)?;
+                Ok(())
+            }
+            None => Err(HardwareError::Unsupported(format!(
+                "Fan {} is not controllable",
+                fan.label
+            ))),
+        }
+    }
+
+    async fn set_fan_curve(&self, curve: &FanCurve) -> HardwareResult<()> {
+        let mut curves = self.fan_curves.write().map_err(|e| {
+            HardwareError::Internal(format!("Failed acquiring fan curve lock: {e}"))
+        })?;
+        curves.insert(curve.fan_id.clone(), curve.clone());
+        Ok(())
+    }
+}
+
+/// Helper: piecewise linear interpolation of fan speed % for a given temperature according to curve points.
+pub fn interpolate_fan_speed(curve: &FanCurve, temp_c: f32) -> u8 {
+    curve.interpolate_speed(temp_c)
 }

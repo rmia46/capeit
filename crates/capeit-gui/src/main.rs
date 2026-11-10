@@ -12,8 +12,8 @@ use capeit_core::provider::CapabilityKind;
 use capeit_proto::messages::{ClientMessage, Command, CommandOutput, DaemonMessage};
 
 use capeit_gui::bridge::{
-    connect_daemon, fetch_capabilities, fetch_profiles, get_socket_path, subscribe_telemetry,
-    DebounceTarget, TelemetryCache, TrailingDebouncer,
+    connect_daemon, fetch_capabilities, fetch_fans, fetch_profiles, get_socket_path,
+    subscribe_telemetry, DebounceTarget, TelemetryCache, TrailingDebouncer,
 };
 use capeit_gui::conversion::build_power_profile;
 use capeit_gui::sys_info::{check_service_conflicts, fetch_inxi_data};
@@ -83,6 +83,8 @@ async fn main() -> Result<()> {
                                 .any(|c| c.kind == CapabilityKind::CpuEnergyPerformancePreference);
                             let has_gpu_pwr =
                                 caps.iter().any(|c| c.kind == CapabilityKind::GpuPowerLimit);
+                            let has_fan_ctrl =
+                                caps.iter().any(|c| c.kind == CapabilityKind::FanSpeedControl);
 
                             let h = net_ui_handle.clone();
                             let _ = slint::invoke_from_event_loop(move || {
@@ -94,6 +96,7 @@ async fn main() -> Result<()> {
                                     ui.set_supports_cpu_power_limits(has_power);
                                     ui.set_supports_cpu_epp(has_epp);
                                     ui.set_supports_gpu_power_limit(has_gpu_pwr);
+                                    ui.set_supports_fan_control(has_fan_ctrl);
                                 }
                             });
                         }
@@ -116,6 +119,17 @@ async fn main() -> Result<()> {
                         Err(e) => {
                             warn!("Failed to retrieve profiles from daemon: {e}");
                         }
+                    }
+
+                    // Fetch Fans
+                    req_id += 1;
+                    if let Ok(fans) = fetch_fans(&mut client, req_id).await {
+                        let h = net_ui_handle.clone();
+                        let _ = slint::invoke_from_event_loop(move || {
+                            if let Some(ui) = h.upgrade() {
+                                update_fans_ui(&ui, &fans);
+                            }
+                        });
                     }
 
                     // Subscribe to Telemetry Stream
@@ -158,6 +172,9 @@ async fn main() -> Result<()> {
                                                             Ok(CommandOutput::Profiles(set)) => {
                                                                 populate_profiles(&ui, &set);
                                                             }
+                                                            Ok(CommandOutput::Fans(fans)) => {
+                                                                update_fans_ui(&ui, &fans);
+                                                            }
                                                             Ok(_) => {
                                                                 show_toast(&ui, "Setting applied successfully!", false);
                                                             }
@@ -189,12 +206,16 @@ async fn main() -> Result<()> {
                                     Some(cmd) = cmd_rx.recv() => {
                                         req_id += 1;
                                         let needs_profile_refresh = matches!(cmd, Command::SaveProfile(_) | Command::DeleteProfile { .. });
+                                        let needs_fans_refresh = matches!(cmd, Command::SetFanSpeed { .. } | Command::SetFanAuto { .. });
                                         if let Err(e) = client.send(ClientMessage::request(req_id, cmd)).await {
                                             error!("Failed to transmit command to daemon: {e}");
                                             stream_active = false;
                                         } else if needs_profile_refresh {
                                             req_id += 1;
                                             let _ = client.send(ClientMessage::request(req_id, Command::GetProfiles)).await;
+                                        } else if needs_fans_refresh {
+                                            req_id += 1;
+                                            let _ = client.send(ClientMessage::request(req_id, Command::GetFans)).await;
                                         }
                                     }
                                 }
@@ -352,6 +373,21 @@ fn setup_callbacks(ui: &AppWindow, tx: mpsc::Sender<Command>) {
         let _ = tx_ecores.try_send(Command::ToggleECores { enable });
     });
 
+    let tx_fan_speed = tx.clone();
+    ui.on_set_fan_speed(move |fan_idx, speed_pct| {
+        let _ = tx_fan_speed.try_send(Command::SetFanSpeed {
+            fan_index: fan_idx as usize,
+            speed_pct: speed_pct as u8,
+        });
+    });
+
+    let tx_fan_auto = tx.clone();
+    ui.on_set_fan_auto(move |fan_idx| {
+        let _ = tx_fan_auto.try_send(Command::SetFanAuto {
+            fan_index: fan_idx as usize,
+        });
+    });
+
     ui.on_open_link(|url| {
         let _ = std::process::Command::new("xdg-open")
             .arg(url.as_str())
@@ -471,4 +507,28 @@ fn show_toast(ui: &AppWindow, msg: &str, is_error: bool) {
             ui.set_show_toast(false);
         }
     });
+}
+
+fn update_fans_ui(ui: &AppWindow, fans: &[capeit_core::telemetry::FanDevice]) {
+    for fan in fans {
+        let mode_str = match fan.mode {
+            capeit_core::telemetry::FanMode::Auto => "Auto",
+            capeit_core::telemetry::FanMode::Fixed(_) => "Manual",
+            capeit_core::telemetry::FanMode::Curve => "Curve",
+        };
+        let speed = fan.current_speed_pct.unwrap_or(0) as i32;
+        if fan.index == 1 {
+            ui.set_fan_cpu_speed_pct(speed);
+            ui.set_fan_cpu_mode(mode_str.into());
+            if fan.current_rpm > 0 {
+                ui.set_fan_cpu_rpm(fan.current_rpm as i32);
+            }
+        } else if fan.index == 2 {
+            ui.set_fan_gpu_speed_pct(speed);
+            ui.set_fan_gpu_mode(mode_str.into());
+            if fan.current_rpm > 0 {
+                ui.set_fan_gpu_rpm(fan.current_rpm as i32);
+            }
+        }
+    }
 }

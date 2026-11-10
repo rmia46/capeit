@@ -113,3 +113,101 @@ async fn test_thermal_live_host_readonly() {
         println!("Live Fans: {:?}", fans);
     }
 }
+
+#[tokio::test]
+async fn test_thermal_provider_controllable_hwmon_pwm() {
+    let dir = tempdir().unwrap();
+    let root = dir.path();
+
+    let hwmon0 = root.join("sys/class/hwmon/hwmon0");
+    fs::create_dir_all(&hwmon0).unwrap();
+    fs::write(hwmon0.join("name"), "nct6775\n").unwrap();
+    fs::write(hwmon0.join("fan1_label"), "Chassis Fan 1\n").unwrap();
+    fs::write(hwmon0.join("fan1_input"), "1500\n").unwrap();
+    fs::write(hwmon0.join("pwm1"), "128\n").unwrap();
+    fs::write(hwmon0.join("pwm1_enable"), "2\n").unwrap();
+
+    let provider = LinuxThermalProvider::probe_with_root(root).unwrap();
+    let desc = provider.descriptor();
+    assert!(desc
+        .capabilities
+        .iter()
+        .any(|c| c.kind == capeit_core::provider::CapabilityKind::FanSpeedControl));
+    assert!(desc
+        .capabilities
+        .iter()
+        .any(|c| c.kind == capeit_core::provider::CapabilityKind::FanCurveControl));
+
+    let fans = provider.get_fan_devices().await.unwrap();
+    assert_eq!(fans.len(), 1);
+    assert!(fans[0].is_controllable);
+    assert_eq!(fans[0].mode, capeit_core::telemetry::FanMode::Auto);
+
+    // Set fan speed to 50%
+    provider.set_fan_speed(1, 50).await.unwrap();
+    assert_eq!(fs::read_to_string(hwmon0.join("pwm1_enable")).unwrap().trim(), "1");
+    assert_eq!(fs::read_to_string(hwmon0.join("pwm1")).unwrap().trim(), "127");
+
+    let fans = provider.get_fan_devices().await.unwrap();
+    assert_eq!(fans[0].mode, capeit_core::telemetry::FanMode::Fixed(49)); // 127 * 100 / 255 = 49
+
+    // Set fan auto
+    provider.set_fan_auto(1).await.unwrap();
+    assert_eq!(fs::read_to_string(hwmon0.join("pwm1_enable")).unwrap().trim(), "2");
+}
+
+#[tokio::test]
+async fn test_thermal_provider_acer_predator_sense() {
+    let dir = tempdir().unwrap();
+    let root = dir.path();
+
+    let predator_dir = root.join("sys/devices/platform/acer-wmi/predator_sense");
+    fs::create_dir_all(&predator_dir).unwrap();
+    fs::write(predator_dir.join("fan_speed"), "0,0\n").unwrap();
+
+    let hwmon0 = root.join("sys/class/hwmon/hwmon0");
+    fs::create_dir_all(&hwmon0).unwrap();
+    fs::write(hwmon0.join("name"), "acer\n").unwrap();
+    fs::write(hwmon0.join("fan1_label"), "CPU Fan\n").unwrap();
+    fs::write(hwmon0.join("fan1_input"), "2500\n").unwrap();
+    fs::write(hwmon0.join("fan2_label"), "GPU Fan\n").unwrap();
+    fs::write(hwmon0.join("fan2_input"), "2400\n").unwrap();
+
+    let provider = LinuxThermalProvider::probe_with_root(root).unwrap();
+    let fans = provider.get_fan_devices().await.unwrap();
+    assert_eq!(fans.len(), 2);
+    assert!(fans[0].is_controllable);
+    assert!(fans[1].is_controllable);
+    assert_eq!(fans[0].mode, capeit_core::telemetry::FanMode::Auto);
+
+    // Set CPU fan to 80%
+    provider.set_fan_speed(1, 80).await.unwrap();
+    assert_eq!(fs::read_to_string(predator_dir.join("fan_speed")).unwrap().trim(), "80,0");
+
+    // Set GPU fan to 60%
+    provider.set_fan_speed(2, 60).await.unwrap();
+    assert_eq!(fs::read_to_string(predator_dir.join("fan_speed")).unwrap().trim(), "80,60");
+
+    let fans = provider.get_fan_devices().await.unwrap();
+    assert_eq!(fans[0].mode, capeit_core::telemetry::FanMode::Fixed(80));
+    assert_eq!(fans[1].mode, capeit_core::telemetry::FanMode::Fixed(60));
+
+    // Restore CPU fan to auto
+    provider.set_fan_auto(1).await.unwrap();
+    assert_eq!(fs::read_to_string(predator_dir.join("fan_speed")).unwrap().trim(), "0,60");
+
+    // Piecewise linear interpolation helper
+    use capeit_core::telemetry::{CurvePoint, FanCurve};
+    use capeit_hw::thermal::interpolate_fan_speed;
+
+    let curve = FanCurve::new(
+        "cpu_fan",
+        "cpu_package",
+        vec![
+            CurvePoint::new(45.0, 30),
+            CurvePoint::new(75.0, 90),
+        ],
+        1.0,
+    );
+    assert_eq!(interpolate_fan_speed(&curve, 60.0), 60);
+}

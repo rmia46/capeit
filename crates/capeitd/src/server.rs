@@ -334,7 +334,8 @@ impl DaemonServer {
             self.state.latest_telemetry.clone(),
             self.state.active_profile.clone(),
             self.cancellation_token.clone(),
-        );
+        )
+        .with_profiles(self.state.profiles.clone());
         let telemetry_task = telemetry_loop.spawn();
 
         // 4. Spawn asynchronous Netlink uevent power supply monitor
@@ -516,7 +517,7 @@ async fn handle_request(
             if let Err(e) = peer.check_tier1_read() {
                 return DaemonMessage::error(req.request_id, e.to_string());
             }
-            let caps = vec![
+            let mut caps = vec![
                 Capability::new(
                     CapabilityKind::CpuMaxFrequency,
                     AccessMode::ReadWrite,
@@ -578,6 +579,33 @@ async fn handle_request(
                     "Battery charge limit",
                 ),
             ];
+
+            if let Some(thermal) = &state.registry.thermal {
+                let desc = thermal.descriptor();
+                if desc
+                    .capabilities
+                    .iter()
+                    .any(|c| c.kind == CapabilityKind::FanSpeedControl)
+                {
+                    caps.push(Capability::new(
+                        CapabilityKind::FanSpeedControl,
+                        AccessMode::ReadWrite,
+                        "Hardware fan speed control",
+                    ));
+                }
+                if desc
+                    .capabilities
+                    .iter()
+                    .any(|c| c.kind == CapabilityKind::FanCurveControl)
+                {
+                    caps.push(Capability::new(
+                        CapabilityKind::FanCurveControl,
+                        AccessMode::ReadWrite,
+                        "Generalized fan curve interpolation and management",
+                    ));
+                }
+            }
+
             DaemonMessage::success(req.request_id, CommandOutput::Capabilities(caps))
         }
         Command::GetTelemetry => {
@@ -905,6 +933,78 @@ async fn handle_request(
                     format!("Charge threshold must be between 50 and 100%, got {stop_pct}%"),
                 )
             }
+        }
+        Command::GetFans => {
+            if let Err(e) = peer.check_tier1_read() {
+                return DaemonMessage::error(req.request_id, e.to_string());
+            }
+            let fans = if let Some(thermal) = &state.registry.thermal {
+                thermal.get_fan_devices().await.unwrap_or_default()
+            } else {
+                Vec::new()
+            };
+            DaemonMessage::success(req.request_id, CommandOutput::Fans(fans))
+        }
+        Command::SetFanSpeed {
+            fan_index,
+            speed_pct,
+        } => {
+            if let Err(e) = peer.check_tier2_mutation(&state.authorized_group) {
+                return DaemonMessage::error(req.request_id, e.to_string());
+            }
+            if speed_pct > 100 {
+                return DaemonMessage::error(
+                    req.request_id,
+                    format!("Fan speed must be between 0 and 100%, got {speed_pct}%"),
+                );
+            }
+            if let Some(thermal) = &state.registry.thermal {
+                if let Err(e) =
+                    handle_actuation_result(thermal.set_fan_speed(fan_index, speed_pct).await)
+                {
+                    return DaemonMessage::error(
+                        req.request_id,
+                        format!("Failed setting fan speed: {e}"),
+                    );
+                }
+            }
+            DaemonMessage::success(req.request_id, CommandOutput::Empty)
+        }
+        Command::SetFanAuto { fan_index } => {
+            if let Err(e) = peer.check_tier2_mutation(&state.authorized_group) {
+                return DaemonMessage::error(req.request_id, e.to_string());
+            }
+            if let Some(thermal) = &state.registry.thermal {
+                if let Err(e) = handle_actuation_result(thermal.set_fan_auto(fan_index).await) {
+                    return DaemonMessage::error(
+                        req.request_id,
+                        format!("Failed setting fan to auto: {e}"),
+                    );
+                }
+            }
+            DaemonMessage::success(req.request_id, CommandOutput::Empty)
+        }
+        Command::SetFanCurve { curve } => {
+            if let Err(e) = peer.check_tier2_mutation(&state.authorized_group) {
+                return DaemonMessage::error(req.request_id, e.to_string());
+            }
+            for pt in &curve.points {
+                if pt.speed_pct > 100 {
+                    return DaemonMessage::error(
+                        req.request_id,
+                        format!("Fan curve point speed must be <= 100%, got {}%", pt.speed_pct),
+                    );
+                }
+            }
+            if let Some(thermal) = &state.registry.thermal {
+                if let Err(e) = handle_actuation_result(thermal.set_fan_curve(&curve).await) {
+                    return DaemonMessage::error(
+                        req.request_id,
+                        format!("Failed configuring fan curve: {e}"),
+                    );
+                }
+            }
+            DaemonMessage::success(req.request_id, CommandOutput::Empty)
         }
     }
 }

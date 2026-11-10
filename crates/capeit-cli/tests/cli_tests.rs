@@ -400,6 +400,33 @@ async fn test_cli_gpu_thermal_battery_subcommands() {
     };
     assert!(execute(cli_therm_prof).await.is_ok());
 
+    // Fans list
+    let cli_therm_fans = Cli {
+        socket_path: socket_path.clone(),
+        json: false,
+        command: Commands::Thermal(ThermalCommand::Fans),
+    };
+    assert!(execute(cli_therm_fans).await.is_ok());
+
+    // Fan Set
+    let cli_fan_set = Cli {
+        socket_path: socket_path.clone(),
+        json: false,
+        command: Commands::Thermal(ThermalCommand::FanSet {
+            fan: 1,
+            speed: 65,
+        }),
+    };
+    assert!(execute(cli_fan_set).await.is_ok());
+
+    // Fan Auto
+    let cli_fan_auto = Cli {
+        socket_path: socket_path.clone(),
+        json: false,
+        command: Commands::Thermal(ThermalCommand::FanAuto { fan: 1 }),
+    };
+    assert!(execute(cli_fan_auto).await.is_ok());
+
     // Battery
     let cli_bat_stat = Cli {
         socket_path: socket_path.clone(),

@@ -59,6 +59,7 @@ fn test_subsystem_telemetry_defaults() {
         label: "Processor Cooler".to_string(),
         current_rpm: 2500,
         is_controllable: true,
+        ..Default::default()
     };
     assert_eq!(fan.current_rpm, 2500);
 
@@ -75,4 +76,41 @@ fn test_subsystem_telemetry_defaults() {
         supported: true,
     };
     assert_eq!(platform.available.len(), 3);
+}
+
+#[test]
+fn test_fan_curve_interpolation_and_serde() {
+    use capeit_core::telemetry::{CurvePoint, FanCurve, FanMode};
+
+    let curve = FanCurve::new(
+        "fan1",
+        "cpu_package",
+        vec![
+            CurvePoint::new(40.0, 20),
+            CurvePoint::new(60.0, 50),
+            CurvePoint::new(80.0, 100),
+        ],
+        2.0,
+    );
+
+    // Below lowest point
+    assert_eq!(curve.interpolate_speed(30.0), 20);
+    // Exact point
+    assert_eq!(curve.interpolate_speed(40.0), 20);
+    // Interpolated midpoint (50C is halfway between 40C:20% and 60C:50% -> 35%)
+    assert_eq!(curve.interpolate_speed(50.0), 35);
+    // Exact midpoint
+    assert_eq!(curve.interpolate_speed(60.0), 50);
+    // Interpolated 70C (halfway between 60C:50% and 80C:100% -> 75%)
+    assert_eq!(curve.interpolate_speed(70.0), 75);
+    // Above highest point
+    assert_eq!(curve.interpolate_speed(95.0), 100);
+
+    // Serde roundtrip
+    let json = serde_json::to_string(&curve).unwrap();
+    let deserialized: FanCurve = serde_json::from_str(&json).unwrap();
+    assert_eq!(curve, deserialized);
+
+    // FanMode
+    assert_eq!(FanMode::default(), FanMode::Auto);
 }
