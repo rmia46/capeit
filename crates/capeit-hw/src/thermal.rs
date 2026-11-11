@@ -486,7 +486,15 @@ impl ThermalProvider for LinuxThermalProvider {
                     parts.push("0".to_string());
                 }
                 parts[*slot] = "0".to_string();
-                let content = format!("{}\n", parts.join(","));
+
+                let all_auto = parts.iter().all(|s| s == "0");
+                let content = if all_auto {
+                    // When all fans are in auto mode, ensure "0,0\n" is written
+                    // so linuwu_sense executes 0x410009 (AUTO FAN MODE).
+                    "0,0\n".to_string()
+                } else {
+                    format!("{}\n", parts.join(","))
+                };
                 fs::write(node_path, content).map_err(HardwareError::Io)?;
                 Ok(())
             }

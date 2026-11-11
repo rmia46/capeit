@@ -276,29 +276,52 @@ impl ProfileExecutor {
         // 7b. Thermal Fan Speeds & Fan Curves
         // ------------------------------------------------------------------
         if let Some(thermal) = &self.registry.thermal {
-            for (fan_id, &speed_pct) in &profile.thermal.fan_speeds {
-                let fan_idx = fan_id.parse::<usize>().unwrap_or(1);
-                debug!("Setting fan '{fan_id}' (index {fan_idx}) to {speed_pct}%");
-                check_step!(
-                    thermal.set_fan_speed(fan_idx, speed_pct).await,
-                    "Thermal fan speed"
-                );
+            let has_fan_speeds = !profile.thermal.fan_speeds.is_empty();
+            let has_fan_curves = !profile.thermal.fan_curves.is_empty();
 
-                let thermal_clone = thermal.clone();
-                rollback_stack.push(Box::new(move || {
-                    Box::pin(async move {
-                        debug!("Rollback: restoring fan {fan_idx} to auto");
-                        let _ = thermal_clone.set_fan_auto(fan_idx).await;
-                    })
-                }));
-            }
+            if has_fan_speeds || has_fan_curves {
+                for (fan_id, &speed_pct) in &profile.thermal.fan_speeds {
+                    let fan_idx = fan_id.parse::<usize>().unwrap_or(1);
+                    debug!("Setting fan '{fan_id}' (index {fan_idx}) to {speed_pct}%");
+                    check_step!(
+                        thermal.set_fan_speed(fan_idx, speed_pct).await,
+                        "Thermal fan speed"
+                    );
 
-            for curve in profile.thermal.fan_curves.values() {
-                debug!("Configuring fan curve for '{}'", curve.fan_id);
-                check_step!(
-                    thermal.set_fan_curve(curve).await,
-                    "Thermal fan curve"
-                );
+                    let thermal_clone = thermal.clone();
+                    rollback_stack.push(Box::new(move || {
+                        Box::pin(async move {
+                            debug!("Rollback: restoring fan {fan_idx} to auto");
+                            let _ = thermal_clone.set_fan_auto(fan_idx).await;
+                        })
+                    }));
+                }
+
+                for curve in profile.thermal.fan_curves.values() {
+                    debug!("Configuring fan curve for '{}'", curve.fan_id);
+                    check_step!(
+                        thermal.set_fan_curve(curve).await,
+                        "Thermal fan curve"
+                    );
+                }
+            } else {
+                // If the profile does not specify custom fan speeds or curves,
+                // explicitly restore fans to auto via thermal.set_fan_auto(...)
+                // so fans never remain stuck at full blast or custom speeds when switching profiles!
+                if let Ok(fans) = thermal.get_fan_devices().await {
+                    for fan in fans {
+                        if fan.is_controllable {
+                            debug!(
+                                "Profile has no fan override: restoring fan {} ({}) to auto",
+                                fan.index, fan.label
+                            );
+                            check_step!(
+                                thermal.set_fan_auto(fan.index).await,
+                                "Restore fan to auto"
+                            );
+                        }
+                    }
+                }
             }
         }
 

@@ -213,6 +213,10 @@ async fn test_thermal_provider_acer_predator_sense() {
     provider.set_fan_auto(1).await.unwrap();
     assert_eq!(fs::read_to_string(predator_dir.join("fan_speed")).unwrap().trim(), "0,60");
 
+    // Restore GPU fan to auto: verifies that "0,0\n" is written when all fans are in auto
+    provider.set_fan_auto(2).await.unwrap();
+    assert_eq!(fs::read_to_string(predator_dir.join("fan_speed")).unwrap().trim(), "0,0");
+
     // Piecewise linear interpolation helper
     use capeit_core::telemetry::{CurvePoint, FanCurve};
     use capeit_hw::thermal::interpolate_fan_speed;

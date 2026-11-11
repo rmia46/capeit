@@ -171,12 +171,14 @@ impl GpuProvider for MockGpu {
 #[derive(Debug)]
 struct MockThermal {
     pub current_profile: Mutex<String>,
+    pub auto_fans: Mutex<Vec<usize>>,
 }
 
 impl MockThermal {
     fn new(profile: &str) -> Self {
         Self {
             current_profile: Mutex::new(profile.to_string()),
+            auto_fans: Mutex::new(Vec::new()),
         }
     }
 }
@@ -208,7 +210,32 @@ impl ThermalProvider for MockThermal {
         Ok(())
     }
     async fn get_fan_devices(&self) -> HardwareResult<Vec<FanDevice>> {
-        Ok(vec![])
+        Ok(vec![
+            FanDevice {
+                index: 1,
+                label: "CPU Fan".to_string(),
+                current_rpm: 2500,
+                is_controllable: true,
+                pwm_path: None,
+                pwm_enable_path: None,
+                current_speed_pct: Some(80),
+                mode: capeit_core::telemetry::FanMode::Fixed(80),
+            },
+            FanDevice {
+                index: 2,
+                label: "GPU Fan".to_string(),
+                current_rpm: 2400,
+                is_controllable: true,
+                pwm_path: None,
+                pwm_enable_path: None,
+                current_speed_pct: Some(70),
+                mode: capeit_core::telemetry::FanMode::Fixed(70),
+            },
+        ])
+    }
+    async fn set_fan_auto(&self, fan_index: usize) -> HardwareResult<()> {
+        self.auto_fans.lock().unwrap().push(fan_index);
+        Ok(())
     }
 }
 
@@ -445,6 +472,8 @@ async fn test_transaction_commits_when_all_succeed() {
     assert_eq!(*mock_cpu.epp.lock().unwrap(), "performance");
     assert_eq!(*mock_thermal.current_profile.lock().unwrap(), "performance");
     assert_eq!(*mock_gpu.locked_clocks.lock().unwrap(), Some((1800, 1800)));
+    // Fans should be automatically restored to auto when profile has no fan overrides
+    assert_eq!(*mock_thermal.auto_fans.lock().unwrap(), vec![1, 2]);
 }
 
 // ==========================================================================
