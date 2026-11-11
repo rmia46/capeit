@@ -141,7 +141,7 @@ export component AppWindow inherits Window {
     in-out property <string> curve_validation_msg: "";
     in-out property <bool> curve_is_valid: true;
     in-out property <string> new_saved_curve_name: "";
-    in-out property <[string]> saved_curve_names: ["Quiet", "Balanced", "Aggressive", "Max Cooling"];
+    in-out property <[string]> saved_curve_names: [];
 
     // Callbacks
     callback apply_profile(string);
@@ -381,137 +381,38 @@ export component AppWindow inherits Window {
                             }
                         }
 
-                        // Center: Global Quick Preset Switcher Bar
+                        // Center: Global Quick Platform Profile Switcher Bar
                         HorizontalBox {
-                            spacing: 4px;
+                            spacing: 6px;
                             alignment: center;
 
-                            // Powersave Quick Switch
-                            Rectangle {
-                                height: 28px;
-                                width: 85px;
-                                background: active_profile == "powersave" ? Theme.accent_red : Theme.bg_surface;
-                                border_radius: Theme.radius;
-                                border_width: 1px;
-                                border_color: active_profile == "powersave" ? Theme.accent_red : Theme.border_muted;
-                                animate background { duration: 150ms; easing: ease-out; }
-                                animate border_color { duration: 150ms; easing: ease-out; }
-                                p_save_touch := TouchArea {
-                                    clicked => { root.apply_profile("powersave") }
-                                }
-                                HorizontalBox {
-                                    padding: 0; alignment: center;
-                                    Text {
-                                        text: "POWERSAVE";
-                                        font_size: 9px;
-                                        font_weight: 800;
-                                        color: active_profile == "powersave" ? Theme.bg_deep : (p_save_touch.has-hover ? Theme.text_main : Theme.text_muted);
-                                        vertical_alignment: center;
-                                        animate color { duration: 150ms; }
+                            if supports_platform_profile : HorizontalBox {
+                                spacing: 6px; padding: 0; alignment: center;
+                                for oem_mode in available_platform_profiles : Rectangle {
+                                    height: 28px;
+                                    min-width: 80px;
+                                    background: (platform_profile == oem_mode && active_profile != "manual") ? Theme.accent_red : Theme.bg_surface;
+                                    border_radius: Theme.radius;
+                                    border_width: 1px;
+                                    border_color: (platform_profile == oem_mode && active_profile != "manual") ? Theme.accent_red : Theme.border_muted;
+                                    animate background { duration: 150ms; easing: ease-out; }
+                                    animate border_color { duration: 150ms; easing: ease-out; }
+                                    oem_top_touch := TouchArea {
+                                        clicked => {
+                                            root.set_platform_profile(oem_mode);
+                                            active_profile = oem_mode;
+                                        }
                                     }
-                                }
-                            }
-
-                            // Balanced Quick Switch
-                            Rectangle {
-                                height: 28px;
-                                width: 80px;
-                                background: active_profile == "balanced" ? Theme.accent_red : Theme.bg_surface;
-                                border_radius: Theme.radius;
-                                border_width: 1px;
-                                border_color: active_profile == "balanced" ? Theme.accent_red : Theme.border_muted;
-                                animate background { duration: 150ms; easing: ease-out; }
-                                animate border_color { duration: 150ms; easing: ease-out; }
-                                p_bal_touch := TouchArea {
-                                    clicked => { root.apply_profile("balanced") }
-                                }
-                                HorizontalBox {
-                                    padding: 0; alignment: center;
-                                    Text {
-                                        text: "BALANCED";
-                                        font_size: 9px;
-                                        font_weight: 800;
-                                        color: active_profile == "balanced" ? Theme.bg_deep : (p_bal_touch.has-hover ? Theme.text_main : Theme.text_muted);
-                                        vertical_alignment: center;
-                                        animate color { duration: 150ms; }
-                                    }
-                                }
-                            }
-
-                            // Silent Quick Switch
-                            Rectangle {
-                                height: 28px;
-                                width: 68px;
-                                background: active_profile == "silent" ? Theme.accent_red : Theme.bg_surface;
-                                border_radius: Theme.radius;
-                                border_width: 1px;
-                                border_color: active_profile == "silent" ? Theme.accent_red : Theme.border_muted;
-                                animate background { duration: 150ms; easing: ease-out; }
-                                animate border_color { duration: 150ms; easing: ease-out; }
-                                p_sil_touch := TouchArea {
-                                    clicked => { root.apply_profile("silent") }
-                                }
-                                HorizontalBox {
-                                    padding: 0; alignment: center;
-                                    Text {
-                                        text: "SILENT";
-                                        font_size: 9px;
-                                        font_weight: 800;
-                                        color: active_profile == "silent" ? Theme.bg_deep : (p_sil_touch.has-hover ? Theme.text_main : Theme.text_muted);
-                                        vertical_alignment: center;
-                                        animate color { duration: 150ms; }
-                                    }
-                                }
-                            }
-
-                            // Gaming Quick Switch
-                            Rectangle {
-                                height: 28px;
-                                width: 72px;
-                                background: active_profile == "gaming" ? Theme.accent_red : Theme.bg_surface;
-                                border_radius: Theme.radius;
-                                border_width: 1px;
-                                border_color: active_profile == "gaming" ? Theme.accent_red : Theme.border_muted;
-                                animate background { duration: 150ms; easing: ease-out; }
-                                animate border_color { duration: 150ms; easing: ease-out; }
-                                p_gam_touch := TouchArea {
-                                    clicked => { root.apply_profile("gaming") }
-                                }
-                                HorizontalBox {
-                                    padding: 0; alignment: center;
-                                    Text {
-                                        text: "GAMING";
-                                        font_size: 9px;
-                                        font_weight: 800;
-                                        color: active_profile == "gaming" ? Theme.bg_deep : (p_gam_touch.has-hover ? Theme.text_main : Theme.text_muted);
-                                        vertical_alignment: center;
-                                        animate color { duration: 150ms; }
-                                    }
-                                }
-                            }
-
-                            // Performance Quick Switch
-                            Rectangle {
-                                height: 28px;
-                                width: 95px;
-                                background: active_profile == "performance" ? Theme.accent_red : Theme.bg_surface;
-                                border_radius: Theme.radius;
-                                border_width: 1px;
-                                border_color: active_profile == "performance" ? Theme.accent_red : Theme.border_muted;
-                                animate background { duration: 150ms; easing: ease-out; }
-                                animate border_color { duration: 150ms; easing: ease-out; }
-                                p_perf_touch := TouchArea {
-                                    clicked => { root.apply_profile("performance") }
-                                }
-                                HorizontalBox {
-                                    padding: 0; alignment: center;
-                                    Text {
-                                        text: "PERFORMANCE";
-                                        font_size: 9px;
-                                        font_weight: 800;
-                                        color: active_profile == "performance" ? Theme.bg_deep : (p_perf_touch.has-hover ? Theme.text_main : Theme.text_muted);
-                                        vertical_alignment: center;
-                                        animate color { duration: 150ms; }
+                                    HorizontalBox {
+                                        padding-left: 10px; padding-right: 10px; padding-top: 0; padding-bottom: 0; alignment: center;
+                                        Text {
+                                            text: oem_mode.to-uppercase();
+                                            font_size: 9px;
+                                            font_weight: 800;
+                                            color: (platform_profile == oem_mode && active_profile != "manual") ? Theme.bg_deep : (oem_top_touch.has-hover ? Theme.text_main : Theme.text_muted);
+                                            vertical_alignment: center;
+                                            animate color { duration: 150ms; }
+                                        }
                                     }
                                 }
                             }
@@ -519,7 +420,7 @@ export component AppWindow inherits Window {
                             // Manual Override Quick Switch
                             Rectangle {
                                 height: 28px;
-                                width: 78px;
+                                width: 85px;
                                 background: active_profile == "manual" ? Theme.warning : Theme.bg_surface;
                                 border_radius: Theme.radius;
                                 border_width: 1px;
@@ -900,7 +801,7 @@ export component AppWindow inherits Window {
                                     font_size: 11px;
                                 }
 
-                                VerticalBox {
+                                if power_profiles.length > 0 : VerticalBox {
                                     spacing: 12px;
                                     for p in power_profiles : Card {
                                         height: 104px;
@@ -1118,6 +1019,23 @@ export component AppWindow inherits Window {
                                                     IconDisplay { icon: IconSet.Trash2; stroke: Theme.error; size: 16px; }
                                                 }
                                             }
+                                        }
+                                    }
+                                }
+
+                                if power_profiles.length == 0 : Rectangle {
+                                    height: 80px;
+                                    background: Theme.bg_surface;
+                                    border_width: 1px;
+                                    border_color: Theme.border_color;
+                                    border_radius: Theme.radius;
+                                    HorizontalBox {
+                                        padding-left: 18px; padding-right: 18px; spacing: 14px;
+                                        VerticalLayout { alignment: center; IconDisplay { icon: IconSet.SlidersHorizontal; stroke: Theme.text_muted; size: 22px; } }
+                                        VerticalBox {
+                                            alignment: center; spacing: 3px;
+                                            Text { text: "NO USER PROFILES CONFIGURED"; font_size: 12px; font_weight: 900; color: Theme.text_main; letter_spacing: 0.5px; }
+                                            Text { text: "Clean slate. Click '+ NEW PROFILE' above to create custom hardware limits and fan settings."; font_size: 10px; color: Theme.text_muted; }
                                         }
                                     }
                                 }
@@ -1735,6 +1653,7 @@ export component AppWindow inherits Window {
                                     HorizontalBox {
                                         spacing: 6px; alignment: end;
                                         Text { text: "SAVED PROFILES:"; font_size: 10px; font_weight: 800; color: Theme.text_muted; vertical_alignment: center; }
+                                        if root.saved_curve_names.length == 0 : Text { text: "None yet"; font_size: 10px; color: Theme.text_dim; vertical_alignment: center; }
                                         for name in root.saved_curve_names : IconButton {
                                             primary: root.active_fan_curve_preset == name.to-lowercase();
                                             height: 28px;

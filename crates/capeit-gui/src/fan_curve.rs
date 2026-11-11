@@ -19,18 +19,12 @@ impl Default for FanCurveManager {
 
 impl FanCurveManager {
     pub fn new() -> Self {
-        let mut saved = HashMap::new();
-        saved.insert("Quiet".to_string(), Self::preset_quiet());
-        saved.insert("Balanced".to_string(), Self::preset_balanced());
-        saved.insert("Aggressive".to_string(), Self::preset_aggressive());
-        saved.insert("Max Cooling".to_string(), Self::preset_max());
-
         Self {
             points: Self::preset_balanced(),
             selected_idx: 2,
             sensor_source: "cpu_package".to_string(),
             active_preset: "balanced".to_string(),
-            saved_curves: saved,
+            saved_curves: HashMap::new(),
         }
     }
 

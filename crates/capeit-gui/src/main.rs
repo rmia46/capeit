@@ -781,6 +781,7 @@ fn populate_profiles(ui: &AppWindow, profile_set: &ProfileSet) {
     let mut ui_profiles: Vec<PowerProfileUI> = profile_set
         .profiles
         .values()
+        .filter(|p| !p.is_system_default)
         .map(|p| {
             let fan_mode_str = match (p.thermal.fan_speeds.get("0"), p.thermal.fan_speeds.get("cpu")) {
                 (Some(&s), _) | (_, Some(&s)) => format!("{s}%"),
@@ -812,23 +813,7 @@ fn populate_profiles(ui: &AppWindow, profile_set: &ProfileSet) {
         })
         .collect();
 
-    ui_profiles.sort_by(|a, b| {
-        let order = |name: &str| match name {
-            "powersave" => 1,
-            "balanced" => 2,
-            "silent" => 3,
-            "gaming" => 4,
-            "performance" => 5,
-            _ => 10,
-        };
-        let ord_a = order(a.name.as_str());
-        let ord_b = order(b.name.as_str());
-        if ord_a != ord_b {
-            ord_a.cmp(&ord_b)
-        } else {
-            a.name.cmp(&b.name)
-        }
-    });
+    ui_profiles.sort_by(|a, b| a.name.cmp(&b.name));
 
     ui.set_power_profiles(Rc::new(VecModel::from(ui_profiles)).into());
 }
