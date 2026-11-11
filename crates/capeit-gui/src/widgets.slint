@@ -412,6 +412,131 @@ export component Toast inherits Rectangle {
     }
 }
 
+// Central Layout & Action Bars
+export component HeaderBar inherits Rectangle {
+    height: 44px;
+    background: Theme.bg_surface;
+    border_radius: Theme.radius;
+    border_width: 1px;
+    border_color: Theme.border_color;
+    animate background { duration: 150ms; easing: ease-out; }
+    animate border_color { duration: 150ms; easing: ease-out; }
+
+    VerticalLayout {
+        alignment: center;
+        HorizontalLayout {
+            padding_left: 16px;
+            padding_right: 16px;
+            alignment: space-between;
+            @children
+        }
+    }
+}
+
+export component CardBar inherits Rectangle {
+    height: 48px;
+    background: Theme.bg_surface;
+    border_radius: Theme.radius;
+    border_width: 1px;
+    border_color: Theme.border_color;
+    animate background { duration: 150ms; easing: ease-out; }
+    animate border_color { duration: 150ms; easing: ease-out; }
+
+    VerticalLayout {
+        alignment: center;
+        HorizontalLayout {
+            padding_left: 16px;
+            padding_right: 16px;
+            alignment: space-between;
+            @children
+        }
+    }
+}
+
+export component StatusPill inherits Rectangle {
+    in property <string> text;
+    in property <color> text_color: Theme.text_main;
+    in property <color> pill_background: Theme.bg_elevated;
+    in property <color> pill_border: Theme.border_color;
+    in property <bool> has_dot: false;
+    in property <color> dot_color: Theme.accent_red;
+
+    height: 26px;
+    background: root.pill_background;
+    border_radius: Theme.radius_sm;
+    border_width: 1px;
+    border_color: root.pill_border;
+    animate background { duration: 150ms; }
+    animate border_color { duration: 150ms; }
+
+    VerticalLayout {
+        alignment: center;
+        HorizontalLayout {
+            padding_left: 8px;
+            padding_right: 8px;
+            spacing: 6px;
+            alignment: center;
+
+            if root.has_dot : Rectangle {
+                width: 6px;
+                height: 6px;
+                border_radius: 3px;
+                background: root.dot_color;
+                y: (parent.height - self.height) / 2;
+            }
+
+            VerticalLayout {
+                alignment: center;
+                @children
+            }
+
+            Text {
+                text: root.text;
+                color: root.text_color;
+                font_weight: 600;
+                font_size: 11px;
+                vertical_alignment: center;
+            }
+        }
+    }
+}
+
+export component ModePill inherits Rectangle {
+    in property <string> text;
+    in property <bool> active: false;
+    callback clicked;
+
+    height: 30px;
+    min-width: 90px;
+    background: root.active ? Theme.accent_red : Theme.bg_elevated;
+    border_radius: Theme.radius_sm;
+    border_width: 1px;
+    border_color: root.active ? Theme.accent_red : Theme.border_color;
+    animate background { duration: 150ms; easing: ease-out; }
+    animate border_color { duration: 150ms; easing: ease-out; }
+
+    touch := TouchArea {
+        clicked => { root.clicked(); }
+    }
+
+    VerticalLayout {
+        alignment: center;
+        HorizontalLayout {
+            padding_left: 12px;
+            padding_right: 12px;
+            alignment: center;
+            Text {
+                text: root.text;
+                font_size: 11px;
+                font_weight: 700;
+                color: root.active ? Theme.bg_deep : (touch.has-hover ? Theme.text_main : Theme.text_muted);
+                vertical_alignment: center;
+                animate color { duration: 150ms; }
+            }
+        }
+    }
+}
+
 // Aliases for compatibility
 export component Card inherits CyberCard {}
 export component HubCard inherits CyberHubCard {}

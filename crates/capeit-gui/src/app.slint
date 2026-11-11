@@ -1,7 +1,7 @@
 import { Button, VerticalBox, HorizontalBox, LineEdit, Slider, StandardListView, ScrollView } from "std-widgets.slint";
 import { IconDisplay, IconSet } from "@lucide";
 import { Theme, PowerProfileUI, FanPointUI } from "theme.slint";
-import { Card, HubCard, MiniStat, NavBtn, TabBtn, IconButton, Modal, Toast, ThemedSlider, ThemedToggle, CyberSlider, Badge } from "widgets.slint";
+import { Card, HubCard, MiniStat, NavBtn, TabBtn, IconButton, Modal, Toast, ThemedSlider, ThemedToggle, CyberSlider, Badge, HeaderBar, CardBar, StatusPill, ModePill } from "widgets.slint";
 
 export { Theme, PowerProfileUI, FanPointUI }
 
@@ -317,141 +317,67 @@ export component AppWindow inherits Window {
                 spacing: 16px;
 
                 // TOP HEADER BAR
-                Rectangle {
-                    height: 44px;
-                    background: Theme.bg_surface;
-                    border_radius: Theme.radius;
-                    border_width: 1px;
-                    border_color: Theme.border_color;
-                    HorizontalLayout {
-                        padding_left: 16px;
-                        padding_right: 16px;
-                        alignment: space-between;
+                HeaderBar {
+                    // Left: Clean Active Page Title
+                    Text {
+                        text: active_side == 0 ? "Dashboard" :
+                              (active_side == 1 ? "Profiles" :
+                              (active_side == 2 ? "Fan Control" :
+                              (active_side == 3 ? "Manual Tune" :
+                              (active_side == 4 ? "Battery & Power" :
+                              (active_side == 5 ? "Diagnostics" : "About")))));
+                        color: Theme.text_main;
+                        font_size: 15px;
+                        font_weight: 700;
+                        vertical_alignment: center;
+                    }
 
-                        // Left: Clean Active Page Title
-                        VerticalLayout {
-                            alignment: center;
-                            Text {
-                                text: active_side == 0 ? "Dashboard" :
-                                      (active_side == 1 ? "Profiles" :
-                                      (active_side == 2 ? "Fan Control" :
-                                      (active_side == 3 ? "Manual Tune" :
-                                      (active_side == 4 ? "Battery & Power" :
-                                      (active_side == 5 ? "Diagnostics" : "About")))));
-                                color: Theme.text_main;
-                                font_size: 15px;
-                                font_weight: 700;
-                                vertical_alignment: center;
+                    // Right: System Health Pills & Power Status
+                    HorizontalLayout {
+                        spacing: 8px;
+                        alignment: center;
+
+                        // Active Profile Pill
+                        StatusPill {
+                            text: active_profile == "manual" ? "Manual Override" : active_profile;
+                            text_color: active_profile == "manual" ? Theme.warning : Theme.text_main;
+                            pill_background: active_profile == "manual" ? #2C1E14 : Theme.accent_glow;
+                            pill_border: active_profile == "manual" ? Theme.warning : Theme.accent_border;
+                            has_dot: true;
+                            dot_color: active_profile == "manual" ? Theme.warning : Theme.accent_red;
+                        }
+
+                        // ACPI Platform Profile Pill
+                        if supports_platform_profile : StatusPill {
+                            text: "ACPI: " + platform_profile;
+                            text_color: Theme.text_muted;
+                            pill_background: Theme.bg_elevated;
+                            pill_border: Theme.border_color;
+                        }
+
+                        // Power Source Pill
+                        StatusPill {
+                            text: ac_connected ? "AC Mains" : "\{battery_capacity}%";
+                            text_color: ac_connected ? Theme.text_main : Theme.warning;
+                            pill_background: ac_connected ? Theme.bg_elevated : #221A0F;
+                            pill_border: ac_connected ? Theme.border_color : Theme.warning;
+                            IconDisplay {
+                                icon: ac_connected ? IconSet.Zap : IconSet.Battery;
+                                stroke: ac_connected ? Theme.accent_red : Theme.warning;
+                                size: 13px;
                             }
                         }
 
-                        // Right: System Health Pills & Power Status
-                        HorizontalLayout {
-                            alignment: center;
-                            spacing: 8px;
-
-                            // Active Profile Pill
-                            Rectangle {
-                                background: active_profile == "manual" ? #2C1E14 : Theme.accent_glow;
-                                border_radius: Theme.radius_sm;
-                                border_width: 1px;
-                                border_color: active_profile == "manual" ? Theme.warning : Theme.accent_border;
-                                height: 26px;
-                                HorizontalLayout {
-                                    padding_left: 8px;
-                                    padding_right: 8px;
-                                    spacing: 6px;
-                                    alignment: center;
-                                    Rectangle {
-                                        width: 6px;
-                                        height: 6px;
-                                        background: active_profile == "manual" ? Theme.warning : Theme.accent_red;
-                                        border_radius: 3px;
-                                    }
-                                    Text {
-                                        text: active_profile == "manual" ? "Manual Override" : active_profile;
-                                        color: active_profile == "manual" ? Theme.warning : Theme.text_main;
-                                        font_weight: 600;
-                                        font_size: 11px;
-                                        vertical_alignment: center;
-                                    }
-                                }
-                            }
-
-                            // ACPI Platform Profile Pill
-                            if supports_platform_profile : Rectangle {
-                                background: Theme.bg_elevated;
-                                border_radius: Theme.radius_sm;
-                                border_width: 1px;
-                                border_color: Theme.border_color;
-                                height: 26px;
-                                HorizontalLayout {
-                                    padding_left: 8px;
-                                    padding_right: 8px;
-                                    spacing: 6px;
-                                    alignment: center;
-                                    Text {
-                                        text: "ACPI: " + platform_profile;
-                                        color: Theme.text_muted;
-                                        font_size: 11px;
-                                        font_weight: 600;
-                                        vertical_alignment: center;
-                                    }
-                                }
-                            }
-
-                            // Power Source Pill
-                            Rectangle {
-                                height: 26px;
-                                border_radius: Theme.radius_sm;
-                                border_width: 1px;
-                                border_color: ac_connected ? Theme.border_color : Theme.warning;
-                                background: ac_connected ? Theme.bg_elevated : #221A0F;
-                                HorizontalLayout {
-                                    padding_left: 8px;
-                                    padding_right: 8px;
-                                    spacing: 6px;
-                                    alignment: center;
-                                    IconDisplay {
-                                        icon: ac_connected ? IconSet.Zap : IconSet.Battery;
-                                        stroke: ac_connected ? Theme.accent_red : Theme.warning;
-                                        size: 13px;
-                                    }
-                                    Text {
-                                        text: ac_connected ? "AC Mains" : "\{battery_capacity}%";
-                                        color: ac_connected ? Theme.text_main : Theme.warning;
-                                        font_size: 11px;
-                                        font_weight: 600;
-                                        vertical_alignment: center;
-                                    }
-                                }
-                            }
-
-                            // Throttled / Optimal Badge
-                            Rectangle {
-                                height: 26px;
-                                border_radius: Theme.radius_sm;
-                                border_width: 1px;
-                                border_color: is_throttled ? Theme.accent_red : #1B3828;
-                                background: is_throttled ? Theme.accent_glow : #0E2319;
-                                HorizontalLayout {
-                                    padding_left: 8px;
-                                    padding_right: 8px;
-                                    spacing: 6px;
-                                    alignment: center;
-                                    IconDisplay {
-                                        icon: is_throttled ? IconSet.ShieldAlert : IconSet.ShieldCheck;
-                                        stroke: is_throttled ? Theme.accent_red : Theme.success;
-                                        size: 13px;
-                                    }
-                                    Text {
-                                        text: is_throttled ? "Throttled" : "Optimal";
-                                        color: is_throttled ? Theme.accent_red : Theme.success;
-                                        font_size: 11px;
-                                        font_weight: 700;
-                                        vertical_alignment: center;
-                                    }
-                                }
+                        // Throttled / Optimal Badge
+                        StatusPill {
+                            text: is_throttled ? "Throttled" : "Optimal";
+                            text_color: is_throttled ? Theme.accent_red : Theme.success;
+                            pill_background: is_throttled ? Theme.accent_glow : #0E2319;
+                            pill_border: is_throttled ? Theme.accent_red : #1B3828;
+                            IconDisplay {
+                                icon: is_throttled ? IconSet.ShieldAlert : IconSet.ShieldCheck;
+                                stroke: is_throttled ? Theme.accent_red : Theme.success;
+                                size: 13px;
                             }
                         }
                     }
@@ -605,87 +531,53 @@ export component AppWindow inherits Window {
                     }
 
                     // Single-click Tactile Platform Profile Switcher Bar
-                    Card {
-                        height: 52px;
+                    CardBar {
+                        height: 48px;
+
                         HorizontalLayout {
-                            padding_left: 16px;
-                            padding_right: 16px;
-                            spacing: 12px;
-                            alignment: space-between;
+                            spacing: 8px;
+                            alignment: center;
+                            IconDisplay { icon: IconSet.SlidersHorizontal; stroke: Theme.accent_red; size: 16px; }
+                            Text { text: "Platform Operating Mode:"; color: Theme.text_main; font_size: 12px; font_weight: 700; vertical_alignment: center; }
+                        }
 
-                            HorizontalLayout {
-                                spacing: 8px;
-                                alignment: start;
-                                VerticalLayout { alignment: center; IconDisplay { icon: IconSet.SlidersHorizontal; stroke: Theme.accent_red; size: 16px; } }
-                                Text { text: "Platform Operating Mode:"; color: Theme.text_main; font_size: 12px; font_weight: 700; vertical_alignment: center; }
-                            }
-
-                            HorizontalLayout {
-                                spacing: 8px;
-                                alignment: center;
-                                if supports_platform_profile : HorizontalLayout {
-                                    spacing: 8px;
-                                    for oem_mode in available_platform_profiles : Rectangle {
-                                        height: 32px;
-                                        min-width: 96px;
-                                        background: (platform_profile == oem_mode && active_profile != "manual") ? Theme.accent_red : Theme.bg_elevated;
-                                        border_radius: Theme.radius_sm;
-                                        border_width: 1px;
-                                        border_color: (platform_profile == oem_mode && active_profile != "manual") ? Theme.accent_red : Theme.border_color;
-                                        animate background { duration: 150ms; easing: ease-out; }
-                                        animate border_color { duration: 150ms; easing: ease-out; }
-
-                                        oem_dash_touch := TouchArea {
-                                            clicked => {
-                                                root.set_platform_profile(oem_mode);
-                                                active_profile = oem_mode;
-                                            }
-                                        }
-                                        HorizontalLayout {
-                                            padding_left: 12px; padding_right: 12px; alignment: center;
-                                            Text {
-                                                text: oem_mode;
-                                                font_size: 11px;
-                                                font_weight: 700;
-                                                color: (platform_profile == oem_mode && active_profile != "manual") ? Theme.bg_deep : (oem_dash_touch.has-hover ? Theme.text_main : Theme.text_muted);
-                                                vertical_alignment: center;
-                                            }
-                                        }
-                                    }
+                        if supports_platform_profile : HorizontalLayout {
+                            spacing: 8px;
+                            alignment: center;
+                            for oem_mode in available_platform_profiles : ModePill {
+                                text: oem_mode;
+                                active: (platform_profile == oem_mode && active_profile != "manual");
+                                clicked => {
+                                    root.set_platform_profile(oem_mode);
+                                    active_profile = oem_mode;
                                 }
                             }
                         }
                     }
 
                     // System Footer (Clean single row: Kernel, Uptime, Physical RAM)
-                    Card {
-                        height: 46px;
+                    CardBar {
+                        height: 44px;
+
                         HorizontalLayout {
-                            padding_left: 16px;
-                            padding_right: 16px;
-                            spacing: 24px;
-                            alignment: space-between;
+                            spacing: 8px;
+                            alignment: center;
+                            IconDisplay { icon: IconSet.Activity; stroke: Theme.text_muted; size: 14px; }
+                            Text { text: "Kernel: " + kernel; color: Theme.text_muted; font_size: 12px; vertical_alignment: center; }
+                        }
 
-                            HorizontalLayout {
-                                spacing: 8px;
-                                alignment: start;
-                                VerticalLayout { alignment: center; IconDisplay { icon: IconSet.Activity; stroke: Theme.text_muted; size: 14px; } }
-                                Text { text: "Kernel: " + kernel; color: Theme.text_muted; font_size: 12px; vertical_alignment: center; }
-                            }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            alignment: center;
+                            IconDisplay { icon: IconSet.Clock; stroke: Theme.text_muted; size: 14px; }
+                            Text { text: "Uptime: " + uptime; color: Theme.text_muted; font_size: 12px; vertical_alignment: center; }
+                        }
 
-                            HorizontalLayout {
-                                spacing: 8px;
-                                alignment: center;
-                                VerticalLayout { alignment: center; IconDisplay { icon: IconSet.Clock; stroke: Theme.text_muted; size: 14px; } }
-                                Text { text: "Uptime: " + uptime; color: Theme.text_muted; font_size: 12px; vertical_alignment: center; }
-                            }
-
-                            HorizontalLayout {
-                                spacing: 8px;
-                                alignment: end;
-                                VerticalLayout { alignment: center; IconDisplay { icon: IconSet.MemoryStick; stroke: Theme.text_muted; size: 14px; } }
-                                Text { text: "Memory: \{round(ram_used * 10) / 10.0} / \{round(ram_total * 10) / 10.0} GB"; color: Theme.text_main; font_size: 12px; font_weight: 700; vertical_alignment: center; }
-                            }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            alignment: center;
+                            IconDisplay { icon: IconSet.MemoryStick; stroke: Theme.text_muted; size: 14px; }
+                            Text { text: "Memory: \{round(ram_used * 10) / 10.0} / \{round(ram_total * 10) / 10.0} GB"; color: Theme.text_main; font_size: 12px; font_weight: 700; vertical_alignment: center; }
                         }
                     }
 
