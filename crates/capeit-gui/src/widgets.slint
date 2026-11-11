@@ -3,7 +3,7 @@ import { IconDisplay, IconSet } from "@lucide";
 import { Theme } from "theme.slint";
 
 export component CyberCard inherits Rectangle {
-    background: Theme.bg_card;
+    background: Theme.bg_surface;
     border_radius: Theme.radius;
     border_width: 1px;
     border_color: Theme.border_color;
@@ -14,7 +14,7 @@ export component CyberCard inherits Rectangle {
 export component CyberHubCard inherits Rectangle {
     in property <string> title;
     in property <bool> alert: false;
-    background: Theme.bg_card;
+    background: Theme.bg_surface;
     border_radius: Theme.radius;
     border_width: 1px;
     border_color: alert ? Theme.accent_red : Theme.border_color;
@@ -28,21 +28,21 @@ export component CyberHubCard inherits Rectangle {
             padding: 0;
             spacing: 8px;
             alignment: start;
-            // Red accent pip/tag
+            // Crimson accent indicator pill
             Rectangle {
                 width: 3px;
-                height: 12px;
-                background: Theme.accent_red;
-                border_radius: 0px;
+                height: 14px;
+                background: root.alert ? Theme.error : Theme.accent_red;
+                border_radius: 2px;
                 y: (parent.height - self.height) / 2;
                 animate background { duration: 150ms; }
             }
             Text {
-                text: title;
-                color: alert ? Theme.accent_crimson : Theme.text_muted;
-                font_size: 12px;
-                font_weight: 800;
-                letter_spacing: 1px;
+                text: root.title;
+                color: root.alert ? Theme.accent_crimson : Theme.text_muted;
+                font_size: 13px;
+                font_weight: 700;
+                vertical_alignment: center;
             }
         }
         @children
@@ -56,7 +56,7 @@ export component CyberStatBar inherits Rectangle {
     in property <color> bar_color: Theme.accent_red;
     in property <bool> alert: false;
 
-    height: 56px;
+    height: 54px;
     background: transparent;
 
     VerticalBox {
@@ -70,36 +70,35 @@ export component CyberStatBar inherits Rectangle {
                 alignment: start;
                 VerticalLayout { alignment: center; @children }
                 Text {
-                    text: label;
+                    text: root.label;
                     color: Theme.text_muted;
-                    font_size: 11px;
-                    font_weight: 700;
-                    letter_spacing: 0.5px;
+                    font_size: 12px;
+                    font_weight: 600;
                     vertical_alignment: center;
                 }
             }
             Text {
-                text: value;
-                color: alert ? Theme.accent_crimson : Theme.text_main;
-                font_size: 12px;
-                font_weight: 800;
+                text: root.value;
+                color: root.alert ? Theme.accent_crimson : Theme.text_main;
+                font_size: 13px;
+                font_weight: 700;
                 vertical_alignment: center;
                 animate color { duration: 150ms; }
             }
         }
         Rectangle {
             height: 6px;
-            background: Theme.bg_deep;
-            border_radius: Theme.radius;
+            background: Theme.bg_input;
+            border_radius: 3px;
             border_width: 1px;
-            border_color: alert ? Theme.accent_red : #1F242C;
+            border_color: root.alert ? Theme.accent_red : Theme.border_color;
             animate border_color { duration: 150ms; }
 
             Rectangle {
                 x: 0;
-                width: parent.width * Math.max(0, Math.min(1, progress));
-                background: alert ? Theme.accent_red : root.bar_color;
-                border_radius: Theme.radius;
+                width: parent.width * Math.max(0.0, Math.min(1.0, root.progress));
+                background: root.alert ? Theme.accent_red : root.bar_color;
+                border_radius: 3px;
                 animate width { duration: 200ms; easing: ease-out; }
                 animate background { duration: 150ms; }
             }
@@ -112,44 +111,47 @@ export component CyberNavBtn inherits Rectangle {
     in property <bool> active;
     callback clicked;
 
-    height: 48px;
-    background: active ? #1A0406 : transparent;
+    height: 44px;
+    background: root.active ? Theme.accent_glow : transparent;
     border_radius: Theme.radius;
+    border_width: 1px;
+    border_color: root.active ? Theme.accent_border : transparent;
 
-    animate background { duration: 150ms; }
+    animate background { duration: 150ms; easing: ease-out; }
+    animate border_color { duration: 150ms; easing: ease-out; }
 
     touch := TouchArea { clicked => { root.clicked() } }
 
     states [
-        hover when touch.has-hover && !active : {
-            background: Theme.bg_surface;
+        hover when touch.has-hover && !root.active : {
+            background: Theme.bg_elevated;
         }
     ]
 
-    // 3px solid crimson vertical indicator on the left edge when active
+    // Active vertical pill indicator
     Rectangle {
-        x: 0;
-        y: 0;
+        x: 4px;
+        y: (parent.height - self.height) / 2;
         width: 3px;
-        height: parent.height;
+        height: 18px;
+        border_radius: 2px;
         background: Theme.accent_red;
-        opacity: active ? 1.0 : 0.0;
+        opacity: root.active ? 1.0 : 0.0;
         animate opacity { duration: 150ms; }
     }
 
     HorizontalBox {
-        padding_left: 18px;
+        padding_left: 16px;
         spacing: 12px;
         alignment: start;
 
         VerticalLayout { alignment: center; @children }
 
         Text {
-            text: text;
-            color: active ? Theme.text_main : Theme.text_muted;
-            font_weight: active ? 800 : 600;
+            text: root.text;
+            color: root.active ? Theme.text_main : Theme.text_muted;
+            font_weight: root.active ? 700 : 500;
             font_size: 13px;
-            letter_spacing: 0.5px;
             vertical-alignment: center;
         }
     }
@@ -160,21 +162,21 @@ export component TabBtn inherits Rectangle {
     in property <bool> active;
     callback clicked;
 
-    height: 40px;
-    background: active ? #1A0406 : transparent;
-    border_radius: Theme.radius;
+    height: 36px;
+    background: root.active ? Theme.accent_glow : Theme.bg_surface;
+    border_radius: Theme.radius_sm;
     border_width: 1px;
-    border_color: active ? Theme.accent_red : Theme.border_color;
+    border_color: root.active ? Theme.accent_red : Theme.border_color;
 
-    animate background { duration: 150ms; }
-    animate border_color { duration: 150ms; }
+    animate background { duration: 150ms; easing: ease-out; }
+    animate border_color { duration: 150ms; easing: ease-out; }
 
     touch := TouchArea { clicked => { root.clicked() } }
 
     states [
-        hover when touch.has-hover && !active : {
-            background: Theme.bg_surface;
-            border_color: Theme.accent_crimson;
+        hover when touch.has-hover && !root.active : {
+            background: Theme.bg_elevated;
+            border_color: Theme.border_muted;
         }
     ]
 
@@ -182,11 +184,10 @@ export component TabBtn inherits Rectangle {
         padding: 0;
         alignment: center;
         Text {
-            text: text;
-            color: active ? Theme.accent_red : Theme.text_muted;
-            font_weight: active ? 800 : 600;
+            text: root.text;
+            color: root.active ? Theme.text_main : Theme.text_muted;
+            font_weight: root.active ? 700 : 500;
             font_size: 12px;
-            letter_spacing: 0.5px;
             horizontal_alignment: center;
             vertical_alignment: center;
             animate color { duration: 150ms; }
@@ -200,16 +201,16 @@ export component IconButton inherits Rectangle {
     in property <bool> enabled: true;
     callback clicked;
 
-    height: 32px;
+    height: 34px;
     width: self.height;
     border_radius: Theme.radius;
-    background: !enabled ? Theme.bg_sidebar : (primary ? Theme.accent_red : Theme.bg_surface);
+    background: !root.enabled ? Theme.bg_input : (root.primary ? Theme.accent_red : Theme.bg_surface);
     border_width: 1px;
-    border_color: primary ? Theme.accent_red : Theme.border_color;
-    opacity: enabled ? 1.0 : 0.4;
+    border_color: root.primary ? Theme.accent_red : Theme.border_color;
+    opacity: root.enabled ? 1.0 : 0.4;
 
-    animate background { duration: 150ms; }
-    animate border-color { duration: 150ms; }
+    animate background { duration: 150ms; easing: ease-out; }
+    animate border_color { duration: 150ms; easing: ease-out; }
 
     touch := TouchArea {
         enabled: root.enabled;
@@ -217,12 +218,12 @@ export component IconButton inherits Rectangle {
     }
 
     states [
-        hover when touch.has-hover && enabled : {
-            background: primary ? Theme.accent_crimson : Theme.bg_card;
-            border-color: Theme.accent_red;
+        hover when touch.has-hover && root.enabled : {
+            background: root.primary ? Theme.accent_crimson : Theme.bg_elevated;
+            border_color: Theme.accent_red;
         }
-        pressed when touch.pressed && enabled : {
-            background: primary ? #B3131A : Theme.bg_deep;
+        pressed when touch.pressed && root.enabled : {
+            background: root.primary ? #A82433 : Theme.bg_deep;
         }
     ]
 
@@ -244,14 +245,14 @@ export component CyberSlider inherits Rectangle {
 
     height: 28px;
     background: transparent;
-    opacity: enabled ? 1.0 : 0.4;
+    opacity: root.enabled ? 1.0 : 0.4;
 
     track := Rectangle {
         height: 6px;
         width: 100%;
         y: (parent.height - self.height) / 2;
-        background: Theme.bg_deep;
-        border_radius: Theme.radius;
+        background: Theme.bg_input;
+        border_radius: 3px;
         border_width: 1px;
         border_color: Theme.border_color;
 
@@ -260,19 +261,20 @@ export component CyberSlider inherits Rectangle {
             x: 0;
             width: Math.max(0px, Math.min(parent.width, parent.width * Math.max(0.0, Math.min(1.0, (root.value - root.minimum) / Math.max(0.001, root.maximum - root.minimum)))));
             background: Theme.accent_red;
-            border_radius: Theme.radius;
+            border_radius: 3px;
         }
 
-        // Thumb Handle
+        // Circular Thumb Handle with border glow
         handle := Rectangle {
             x: Math.max(0px, Math.min(parent.width - self.width, (parent.width - self.width) * Math.max(0.0, Math.min(1.0, (root.value - root.minimum) / Math.max(0.001, root.maximum - root.minimum)))));
             y: (parent.height - self.height) / 2;
-            width: 14px;
-            height: 20px;
-            background: touch.pressed ? Theme.accent_crimson : (touch.has-hover ? #FFFFFF : #E0E0E0);
-            border_radius: Theme.radius;
-            border_width: 1px;
+            width: 16px;
+            height: 16px;
+            background: touch.pressed ? #FFFFFF : (touch.has-hover ? #FFFFFF : #ECEFF4);
+            border_radius: 8px;
+            border_width: 2px;
             border_color: Theme.accent_red;
+            animate background { duration: 150ms; }
         }
     }
 
@@ -304,24 +306,24 @@ export component ThemedToggle inherits Rectangle {
     in property <bool> enabled: true;
     callback toggled(bool);
 
-    width: 44px;
+    width: 42px;
     height: 22px;
-    border_radius: Theme.radius;
-    background: !enabled ? #21262D : (checked ? Theme.accent_glow : Theme.bg_surface);
+    border_radius: 11px;
+    background: !root.enabled ? Theme.bg_input : (root.checked ? Theme.accent_red : Theme.bg_elevated);
     border_width: 1px;
-    border_color: checked ? Theme.accent_red : Theme.border_color;
-    opacity: enabled ? 1.0 : 0.4;
+    border_color: root.checked ? Theme.accent_red : Theme.border_color;
+    opacity: root.enabled ? 1.0 : 0.4;
 
-    animate background { duration: 150ms; }
-    animate border_color { duration: 150ms; }
+    animate background { duration: 150ms; easing: ease-out; }
+    animate border_color { duration: 150ms; easing: ease-out; }
 
     Rectangle {
-        x: checked ? (parent.width - self.width - 2px) : 2px;
+        x: root.checked ? (parent.width - self.width - 2px) : 2px;
         y: 2px;
-        width: 18px;
+        width: 16px;
         height: 16px;
-        border_radius: Theme.radius;
-        background: checked ? Theme.accent_red : Theme.text_muted;
+        border_radius: 8px;
+        background: #FFFFFF;
         animate x { duration: 150ms; easing: ease-out; }
     }
 
@@ -330,6 +332,34 @@ export component ThemedToggle inherits Rectangle {
         clicked => {
             root.checked = !root.checked;
             root.toggled(root.checked);
+        }
+    }
+}
+
+export component Badge inherits Rectangle {
+    in property <string> text;
+    in property <color> badge_color: Theme.accent_red;
+    in property <color> badge_bg: Theme.accent_glow;
+    in property <color> text_color: Theme.text_main;
+
+    height: 22px;
+    border_radius: Theme.radius_sm;
+    background: root.badge_bg;
+    border_width: 1px;
+    border_color: root.badge_color;
+
+    HorizontalBox {
+        padding_left: 8px;
+        padding_right: 8px;
+        padding_top: 2px;
+        padding_bottom: 2px;
+        alignment: center;
+        Text {
+            text: root.text;
+            color: root.text_color;
+            font_size: 11px;
+            font_weight: 700;
+            vertical_alignment: center;
         }
     }
 }
@@ -349,14 +379,14 @@ export component Toast inherits Rectangle {
     in property <string> text;
     in property <bool> is_error;
 
-    background: Theme.bg_card;
+    background: Theme.bg_surface;
     border_width: 1px;
-    border_color: is_error ? Theme.error : Theme.accent_red;
+    border_color: root.is_error ? Theme.error : Theme.accent_red;
     border_radius: Theme.radius;
-    height: 46px;
+    height: 44px;
     width: 360px;
-    animate background { duration: 150ms; }
-    animate border_color { duration: 150ms; }
+    animate background { duration: 150ms; easing: ease-out; }
+    animate border_color { duration: 150ms; easing: ease-out; }
 
     HorizontalBox {
         padding_left: 16px;
@@ -364,22 +394,20 @@ export component Toast inherits Rectangle {
         spacing: 10px;
         alignment: center;
 
-        // Accent indicator block
         Rectangle {
-            width: 4px;
-            height: 18px;
-            background: is_error ? Theme.error : Theme.accent_red;
-            border_radius: 0px;
+            width: 3px;
+            height: 16px;
+            background: root.is_error ? Theme.error : Theme.accent_red;
+            border_radius: 2px;
         }
 
         Text {
-            text: text;
+            text: root.text;
             color: Theme.text_main;
-            font_weight: 800;
+            font_weight: 700;
             font_size: 12px;
-            letter_spacing: 0.5px;
-            horizontal-alignment: center;
-            vertical-alignment: center;
+            horizontal_alignment: center;
+            vertical_alignment: center;
         }
     }
 }

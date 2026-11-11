@@ -1,28 +1,33 @@
 export global Theme {
-    out property <color> bg_deep: #05070A;
-    out property <color> bg_card: #0D1117;
-    out property <color> bg_sidebar: #090C10;
-    out property <color> bg_surface: #161B22;
-    out property <color> border_color: #1F1214;
-    out property <color> border_muted: #2A3038;
-    out property <color> border_active: #C52838;
-    out property <color> accent_red: #C52838;
-    out property <color> accent_crimson: #D94452;
-    out property <color> accent_glow: #240A0D;
-    out property <color> text_main: #ECEFF4;
-    out property <color> text_muted: #8B949E;
-    out property <color> text_dim: #484F58;
+    out property <color> bg_deep: #0C0E12;
+    out property <color> bg_sidebar: #10131A;
+    out property <color> bg_surface: #161B24;
+    out property <color> bg_elevated: #1F2633;
+    out property <color> bg_input: #12151D;
+    out property <color> bg_card: #161B24;
+    out property <color> accent_red: #D6394A;
+    out property <color> accent_crimson: #D6394A;
+    out property <color> accent_glow: #2C1418;
+    out property <color> accent_border: #4D1F27;
+    out property <color> border_color: #1E2433;
+    out property <color> border_muted: #273042;
+    out property <color> border_active: #D6394A;
+    out property <color> text_main: #F1F4F9;
+    out property <color> text_muted: #8E99AC;
+    out property <color> text_dim: #556075;
     out property <color> success: #10B981;
     out property <color> warning: #F59E0B;
-    out property <color> error: #C52838;
-    out property <length> radius: 0px;
+    out property <color> error: #D6394A;
+    out property <length> radius: 8px;
+    out property <length> radius_sm: 5px;
+    out property <length> radius_lg: 12px;
 
     // Backwards-compatible aliases
-    out property <color> accent_cyan: #C52838;
-    out property <color> accent_blue: #D94452;
-    out property <brush> card_gradient: #0D1117;
-    out property <brush> accent_gradient: #C52838;
-    out property <brush> overlay_bg: #05070Aee;
+    out property <color> accent_cyan: #D6394A;
+    out property <color> accent_blue: #D6394A;
+    out property <brush> card_gradient: #161B24;
+    out property <brush> accent_gradient: #D6394A;
+    out property <brush> overlay_bg: #0C0E12ee;
 }
 
 export struct PowerProfileUI {
