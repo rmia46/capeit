@@ -312,72 +312,43 @@ export component AppWindow inherits Window {
             }
 
             // CONTENT VIEWPORT
-            VerticalBox {
+            VerticalLayout {
                 padding: 24px;
-                spacing: 18px;
+                spacing: 16px;
 
                 // TOP HEADER BAR
                 Rectangle {
-                    height: 54px;
+                    height: 44px;
                     background: Theme.bg_surface;
                     border_radius: Theme.radius;
                     border_width: 1px;
                     border_color: Theme.border_color;
-                    HorizontalBox {
-                        padding-left: 18px;
-                        padding-right: 18px;
+                    HorizontalLayout {
+                        padding_left: 16px;
+                        padding_right: 16px;
                         alignment: space-between;
 
-                        // Left: Breadcrumb / Title & Subtitle
-                        VerticalBox {
+                        // Left: Clean Active Page Title
+                        VerticalLayout {
                             alignment: center;
-                            spacing: 1px;
-                            HorizontalBox {
-                                padding: 0;
-                                spacing: 6px;
-                                alignment: start;
-                                Text {
-                                    text: "CapeIt";
-                                    color: Theme.text_dim;
-                                    font_size: 13px;
-                                    font_weight: 500;
-                                    vertical_alignment: center;
-                                }
-                                Text {
-                                    text: "›";
-                                    color: Theme.text_dim;
-                                    font_size: 13px;
-                                    vertical_alignment: center;
-                                }
-                                Text {
-                                    text: active_side == 0 ? "Dashboard" :
-                                          (active_side == 1 ? "Profiles" :
-                                          (active_side == 2 ? "Fan Control" :
-                                          (active_side == 3 ? "Manual Tune" :
-                                          (active_side == 4 ? "Battery & Power" :
-                                          (active_side == 5 ? "Diagnostics" : "About")))));
-                                    color: Theme.text_main;
-                                    font_size: 14px;
-                                    font_weight: 700;
-                                    vertical_alignment: center;
-                                }
-                            }
                             Text {
-                                text: active_side == 0 ? "Real-time hardware vitals & performance telemetry" :
-                                      (active_side == 1 ? "Operating modes & custom subsystem limits" :
-                                      (active_side == 2 ? "Thermal curve calibration & acoustic management" :
-                                      (active_side == 3 ? "Direct frequency caps, RAPL envelopes & GPU locks" :
-                                      (active_side == 4 ? "Conservation thresholds & power flow analysis" :
-                                      (active_side == 5 ? "System architecture & hardware specifications" : "Application version and project details")))));
-                                color: Theme.text_muted;
-                                font_size: 11px;
+                                text: active_side == 0 ? "Dashboard" :
+                                      (active_side == 1 ? "Profiles" :
+                                      (active_side == 2 ? "Fan Control" :
+                                      (active_side == 3 ? "Manual Tune" :
+                                      (active_side == 4 ? "Battery & Power" :
+                                      (active_side == 5 ? "Diagnostics" : "About")))));
+                                color: Theme.text_main;
+                                font_size: 15px;
+                                font_weight: 700;
+                                vertical_alignment: center;
                             }
                         }
 
                         // Right: System Health Pills & Power Status
-                        HorizontalBox {
-                            spacing: 10px;
-                            alignment: end;
+                        HorizontalLayout {
+                            alignment: center;
+                            spacing: 8px;
 
                             // Active Profile Pill
                             Rectangle {
@@ -385,10 +356,10 @@ export component AppWindow inherits Window {
                                 border_radius: Theme.radius_sm;
                                 border_width: 1px;
                                 border_color: active_profile == "manual" ? Theme.warning : Theme.accent_border;
-                                height: 30px;
-                                HorizontalBox {
-                                    padding-left: 10px;
-                                    padding-right: 10px;
+                                height: 26px;
+                                HorizontalLayout {
+                                    padding_left: 8px;
+                                    padding_right: 8px;
                                     spacing: 6px;
                                     alignment: center;
                                     Rectangle {
@@ -398,7 +369,7 @@ export component AppWindow inherits Window {
                                         border_radius: 3px;
                                     }
                                     Text {
-                                        text: active_profile == "manual" ? "Manual Override" : "Profile: " + active_profile;
+                                        text: active_profile == "manual" ? "Manual Override" : active_profile;
                                         color: active_profile == "manual" ? Theme.warning : Theme.text_main;
                                         font_weight: 600;
                                         font_size: 11px;
@@ -413,10 +384,10 @@ export component AppWindow inherits Window {
                                 border_radius: Theme.radius_sm;
                                 border_width: 1px;
                                 border_color: Theme.border_color;
-                                height: 30px;
-                                HorizontalBox {
-                                    padding-left: 10px;
-                                    padding-right: 10px;
+                                height: 26px;
+                                HorizontalLayout {
+                                    padding_left: 8px;
+                                    padding_right: 8px;
                                     spacing: 6px;
                                     alignment: center;
                                     Text {
@@ -431,26 +402,23 @@ export component AppWindow inherits Window {
 
                             // Power Source Pill
                             Rectangle {
-                                height: 30px;
+                                height: 26px;
                                 border_radius: Theme.radius_sm;
                                 border_width: 1px;
                                 border_color: ac_connected ? Theme.border_color : Theme.warning;
                                 background: ac_connected ? Theme.bg_elevated : #221A0F;
-                                HorizontalBox {
-                                    padding-left: 10px;
-                                    padding-right: 10px;
+                                HorizontalLayout {
+                                    padding_left: 8px;
+                                    padding_right: 8px;
                                     spacing: 6px;
                                     alignment: center;
-                                    VerticalLayout {
-                                        alignment: center;
-                                        IconDisplay {
-                                            icon: ac_connected ? IconSet.Zap : IconSet.Battery;
-                                            stroke: ac_connected ? Theme.accent_red : Theme.warning;
-                                            size: 14px;
-                                        }
+                                    IconDisplay {
+                                        icon: ac_connected ? IconSet.Zap : IconSet.Battery;
+                                        stroke: ac_connected ? Theme.accent_red : Theme.warning;
+                                        size: 13px;
                                     }
                                     Text {
-                                        text: ac_connected ? "AC Mains" : "Battery " + battery_capacity + "%";
+                                        text: ac_connected ? "AC Mains" : "\{battery_capacity}%";
                                         color: ac_connected ? Theme.text_main : Theme.warning;
                                         font_size: 11px;
                                         font_weight: 600;
@@ -461,23 +429,20 @@ export component AppWindow inherits Window {
 
                             // Throttled / Optimal Badge
                             Rectangle {
-                                height: 30px;
+                                height: 26px;
                                 border_radius: Theme.radius_sm;
                                 border_width: 1px;
                                 border_color: is_throttled ? Theme.accent_red : #1B3828;
                                 background: is_throttled ? Theme.accent_glow : #0E2319;
-                                HorizontalBox {
-                                    padding-left: 10px;
-                                    padding-right: 10px;
+                                HorizontalLayout {
+                                    padding_left: 8px;
+                                    padding_right: 8px;
                                     spacing: 6px;
                                     alignment: center;
-                                    VerticalLayout {
-                                        alignment: center;
-                                        IconDisplay {
-                                            icon: is_throttled ? IconSet.ShieldAlert : IconSet.ShieldCheck;
-                                            stroke: is_throttled ? Theme.accent_red : Theme.success;
-                                            size: 14px;
-                                        }
+                                    IconDisplay {
+                                        icon: is_throttled ? IconSet.ShieldAlert : IconSet.ShieldCheck;
+                                        stroke: is_throttled ? Theme.accent_red : Theme.success;
+                                        size: 13px;
                                     }
                                     Text {
                                         text: is_throttled ? "Throttled" : "Optimal";
@@ -495,12 +460,12 @@ export component AppWindow inherits Window {
                 // ==========================================================
                 // PAGE 0: DASHBOARD (Clean 3-Card Vitals Grid)
                 // ==========================================================
-                if active_side == 0 : VerticalBox {
+                if active_side == 0 : VerticalLayout {
                     spacing: 16px;
                     vertical_stretch: 1;
 
                     // 3-Card Vitals Grid
-                    HorizontalBox {
+                    HorizontalLayout {
                         spacing: 14px;
 
                         // 1. CPU Vitals Card
@@ -641,21 +606,21 @@ export component AppWindow inherits Window {
 
                     // Single-click Tactile Platform Profile Switcher Bar
                     Card {
-                        height: 56px;
-                        HorizontalBox {
-                            padding_left: 18px;
-                            padding_right: 18px;
+                        height: 52px;
+                        HorizontalLayout {
+                            padding_left: 16px;
+                            padding_right: 16px;
                             spacing: 12px;
-                            alignment: space_between;
+                            alignment: space-between;
 
-                            HorizontalBox {
+                            HorizontalLayout {
                                 spacing: 8px;
                                 alignment: start;
                                 VerticalLayout { alignment: center; IconDisplay { icon: IconSet.SlidersHorizontal; stroke: Theme.accent_red; size: 16px; } }
                                 Text { text: "Platform Operating Mode:"; color: Theme.text_main; font_size: 12px; font_weight: 700; vertical_alignment: center; }
                             }
 
-                            HorizontalBox {
+                            HorizontalLayout {
                                 spacing: 8px;
                                 alignment: center;
                                 if supports_platform_profile : HorizontalLayout {
@@ -676,7 +641,7 @@ export component AppWindow inherits Window {
                                                 active_profile = oem_mode;
                                             }
                                         }
-                                        HorizontalBox {
+                                        HorizontalLayout {
                                             padding_left: 12px; padding_right: 12px; alignment: center;
                                             Text {
                                                 text: oem_mode;
@@ -694,28 +659,28 @@ export component AppWindow inherits Window {
 
                     // System Footer (Clean single row: Kernel, Uptime, Physical RAM)
                     Card {
-                        height: 50px;
-                        HorizontalBox {
-                            padding_left: 18px;
-                            padding_right: 18px;
+                        height: 46px;
+                        HorizontalLayout {
+                            padding_left: 16px;
+                            padding_right: 16px;
                             spacing: 24px;
-                            alignment: space_between;
+                            alignment: space-between;
 
-                            HorizontalBox {
+                            HorizontalLayout {
                                 spacing: 8px;
                                 alignment: start;
                                 VerticalLayout { alignment: center; IconDisplay { icon: IconSet.Activity; stroke: Theme.text_muted; size: 14px; } }
                                 Text { text: "Kernel: " + kernel; color: Theme.text_muted; font_size: 12px; vertical_alignment: center; }
                             }
 
-                            HorizontalBox {
+                            HorizontalLayout {
                                 spacing: 8px;
                                 alignment: center;
                                 VerticalLayout { alignment: center; IconDisplay { icon: IconSet.Clock; stroke: Theme.text_muted; size: 14px; } }
                                 Text { text: "Uptime: " + uptime; color: Theme.text_muted; font_size: 12px; vertical_alignment: center; }
                             }
 
-                            HorizontalBox {
+                            HorizontalLayout {
                                 spacing: 8px;
                                 alignment: end;
                                 VerticalLayout { alignment: center; IconDisplay { icon: IconSet.MemoryStick; stroke: Theme.text_muted; size: 14px; } }
@@ -732,12 +697,12 @@ export component AppWindow inherits Window {
                 // ==========================================================
                 if active_side == 1 : ScrollView {
                     vertical_stretch: 1;
-                    VerticalBox {
-                        spacing: 20px;
+                    VerticalLayout {
+                        spacing: 16px;
                         padding_bottom: 24px;
 
                         // Header Bar
-                        HorizontalBox {
+                        HorizontalLayout {
                             alignment: space-between;
                             VerticalBox {
                                 spacing: 2px;
@@ -987,14 +952,14 @@ export component AppWindow inherits Window {
                 // ==========================================================
                 if active_side == 2 : ScrollView {
                     vertical_stretch: 1;
-                    VerticalBox {
-                        spacing: 18px;
+                    VerticalLayout {
+                        spacing: 16px;
                         padding_bottom: 24px;
 
                         // Header Bar
-                        HorizontalBox {
+                        HorizontalLayout {
                             alignment: space-between;
-                            VerticalBox {
+                            VerticalLayout {
                                 spacing: 2px;
                                 Text { text: "Cooling & Fan Acoustics"; font_size: 16px; font_weight: 800; color: Theme.text_main; }
                                 Text { text: "Hardware PWM tachometer monitoring, thermal curve graphs, and speed regulation"; color: Theme.text_muted; font_size: 11px; }
@@ -1014,7 +979,7 @@ export component AppWindow inherits Window {
                         }
 
                         // Tachometer Cards
-                        HorizontalBox {
+                        HorizontalLayout {
                             spacing: 14px;
 
                             // CPU Fan Pod
@@ -1598,8 +1563,8 @@ export component AppWindow inherits Window {
                 // ==========================================================
                 if active_side == 3 : ScrollView {
                     vertical_stretch: 1;
-                    VerticalBox {
-                        spacing: 18px;
+                    VerticalLayout {
+                        spacing: 16px;
                         padding_bottom: 24px;
 
                         // Context Banner
@@ -1609,9 +1574,9 @@ export component AppWindow inherits Window {
                             border_color: active_profile == "manual" ? Theme.warning : Theme.border_color;
                             border_radius: Theme.radius;
                             height: 48px;
-                            HorizontalBox {
-                                padding-left: 16px; padding-right: 16px; spacing: 12px; alignment: space-between;
-                                HorizontalBox {
+                            HorizontalLayout {
+                                padding_left: 16px; padding_right: 16px; spacing: 12px; alignment: space-between;
+                                HorizontalLayout {
                                     spacing: 8px;
                                     VerticalLayout { alignment: center; IconDisplay { icon: IconSet.Sliders; stroke: active_profile == "manual" ? Theme.warning : Theme.accent_red; size: 16px; } }
                                     Text {
@@ -1808,8 +1773,9 @@ export component AppWindow inherits Window {
                 // ==========================================================
                 if active_side == 4 : ScrollView {
                     vertical_stretch: 1;
-                    VerticalBox {
-                        spacing: 18px;
+                    VerticalLayout {
+                        spacing: 16px;
+                        padding_bottom: 24px;
 
                         // Power Status & Real-time Metrics
                         HubCard {
@@ -1934,8 +1900,9 @@ export component AppWindow inherits Window {
                 // ==========================================================
                 if active_side == 5 : ScrollView {
                     vertical_stretch: 1;
-                    VerticalBox {
-                        spacing: 18px;
+                    VerticalLayout {
+                        spacing: 16px;
+                        padding_bottom: 24px;
 
                         // Service Conflict Doctor
                         HubCard {
@@ -2053,8 +2020,8 @@ export component AppWindow inherits Window {
                 // ==========================================================
                 // PAGE 6: ABOUT
                 // ==========================================================
-                if active_side == 6 : VerticalBox {
-                    spacing: 18px;
+                if active_side == 6 : VerticalLayout {
+                    spacing: 16px;
                     alignment: start;
 
                     HubCard {
