@@ -1,0 +1,2865 @@
+import { Button, VerticalBox, HorizontalBox, LineEdit, Slider, StandardListView, ScrollView } from "std-widgets.slint";
+import { IconDisplay, IconSet } from "@lucide";
+import { Theme, PowerProfileUI, FanPointUI } from "theme.slint";
+import { Card, HubCard, MiniStat, NavBtn, TabBtn, IconButton, Modal, Toast, ThemedSlider, ThemedToggle, CyberSlider, Badge, HeaderBar, CardBar, StatusPill, ModePill } from "widgets.slint";
+
+export { Theme, PowerProfileUI, FanPointUI }
+
+export component AppWindow inherits Window {
+    title: "CapeIt";
+    min-width: 1140px;
+    min-height: 760px;
+    background: Theme.bg_deep;
+
+    // Connection & Daemon State
+    in property <bool> is_connected: false;
+    in property <string> connection_status: "Connecting to Daemon (/run/capeit/capeit.sock)...";
+
+    // Dynamic Capability Gating Flags
+    in property <bool> supports_charge_control: false;
+    in property <bool> supports_e_cores: false;
+    in property <bool> supports_platform_profile: false;
+    in property <bool> supports_gpu_clock: false;
+    in property <bool> supports_cpu_power_limits: false;
+    in property <bool> supports_cpu_epp: false;
+    in property <bool> supports_gpu_power_limit: false;
+    in property <bool> supports_fan_control: false;
+
+    // Live Telemetry
+    in property <string> cpu_name: "Detecting CPU...";
+    in property <string> gpu_name: "Detecting GPU...";
+    in property <float> cpu_temp: 0;
+    in property <float> gpu_temp: 0;
+    in property <int> cpu_clock: 0;
+    in property <int> gpu_clock: 0;
+    in property <float> cpu_usage: 0;
+    in property <float> gpu_usage: 0;
+    in property <float> cpu_power_w: 0;
+    in property <float> gpu_power_w: 0;
+    in property <string> cpu_epp: "balance_performance";
+    in property <bool> e_cores_enabled: true;
+    in property <int> fan_cpu_rpm: 0;
+    in property <int> fan_gpu_rpm: 0;
+    in property <int> fan_cpu_speed_pct: 0;
+    in property <int> fan_gpu_speed_pct: 0;
+    in property <string> fan_cpu_mode: "Auto";
+    in property <string> fan_gpu_mode: "Auto";
+    in property <int> vram_used: 0;
+    in property <int> vram_total: 0;
+    in property <float> ram_used: 0;
+    in property <float> ram_total: 0;
+    in property <string> uptime: "";
+    in property <string> kernel: "";
+    in property <bool> ac_connected: true;
+    in-out property <string> active_profile: "balanced";
+    in-out property <string> platform_profile: "balanced";
+    in property <bool> is_throttled: false;
+    in property <bool> gpu_is_suspended: false;
+
+    // Battery Metrics
+    in property <int> battery_capacity: 0;
+    in property <float> battery_health: 100.0;
+    in property <float> battery_power_w: 0.0;
+    in property <int> battery_charge_threshold: 100;
+    in property <int> battery_cycle_count: 0;
+
+    // System Diagnostics
+    in property <string> sys_distro: "";
+    in property <string> sys_desktop: "";
+    in property <string> sys_kernel: "";
+    in property <string> sys_cpu: "";
+    in property <string> sys_gpu: "";
+    in property <string> sys_ram: "";
+    in property <string> sys_model: "";
+    in property <string> sys_raw_info: "";
+    in property <string> conflict_status: "On-demand diagnostics ready. Click 'Fetch System Info' to scan services and hardware.";
+    in-out property <bool> diagnostics_loading: false;
+    in-out property <bool> diagnostics_loaded: false;
+    in property <bool> has_service_conflicts: false;
+
+    // Toast Notifications
+    in property <string> toast_msg: "";
+    in property <bool> show_toast: false;
+    in property <bool> toast_is_error: false;
+
+    // Profiles
+    in property <[PowerProfileUI]> power_profiles: [];
+    in property <[string]> available_platform_profiles: ["low-power", "quiet", "balanced", "balanced-performance", "performance"];
+
+    // Navigation & UI State
+    in-out property <int> active_side: 0;
+    property <bool> show_create_modal: false;
+    property <bool> show_confirm_modal: false;
+    property <string> confirm_action_type: "";
+    property <string> confirm_target_name: "";
+    property <int> confirm_point_idx: -1;
+    property <string> confirm_title: "";
+    property <string> confirm_message: "";
+    property <string> confirm_btn_text: "Confirm";
+    property <bool> is_editing: false;
+    property <string> current_name: "";
+    property <string> current_desc: "";
+    property <string> current_cpu: "3200";
+    property <string> current_gpu: "1905";
+    property <string> current_epp: "balance_performance";
+    property <string> current_pl1: "35";
+    property <string> current_pl2: "30";
+    property <string> current_platform: "balanced";
+    property <string> current_fan_mode: "Auto";
+
+    // Validation State for Profile Modal
+    property <string> modal_error: "";
+
+    // Manual Tuning Interactive Sliders
+    in-out property <float> manual_cpu_val: 3200;
+    in-out property <float> manual_gpu_val: 1800;
+    in-out property <float> manual_gpu_power_val: 75;
+    in-out property <float> manual_pl1_val: 45;
+    in-out property <float> manual_pl2_val: 55;
+    in-out property <float> manual_battery_val: 80;
+    in-out property <int> selected_fan_index: 1;
+    in-out property <float> manual_fan_speed_val: 50;
+
+    // Interactive Fan Curve Graph & Dynamic State
+    in-out property <string> selected_sensor_source: "cpu_package";
+    out property <float> active_sensor_temp: selected_sensor_source == "cpu_package" ? cpu_temp : (selected_sensor_source == "gpu_core" ? gpu_temp : Math.max(cpu_temp, gpu_temp));
+    in-out property <int> live_target_fan_speed: 0;
+
+    in-out property <[FanPointUI]> fan_curve_points: [
+        { temp: 35.0, speed: 25.0 },
+        { temp: 50.0, speed: 40.0 },
+        { temp: 65.0, speed: 60.0 },
+        { temp: 80.0, speed: 80.0 },
+        { temp: 92.0, speed: 100.0 }
+    ];
+    in-out property <int> selected_point_idx: 2;
+    in-out property <float> selected_temp: 65.0;
+    in-out property <float> selected_speed: 60.0;
+    in-out property <string> selected_temp_text: "65";
+    in-out property <string> selected_speed_text: "60";
+
+    in-out property <string> new_point_temp_text: "70";
+    in-out property <string> new_point_speed_text: "70";
+
+    in-out property <string> active_fan_curve_preset: "balanced";
+    in-out property <string> curve_validation_msg: "";
+    in-out property <bool> curve_is_valid: true;
+    in-out property <string> new_saved_curve_name: "";
+    in-out property <[string]> saved_curve_names: [];
+
+    // Callbacks
+    callback apply_profile(string);
+    callback save_profile(PowerProfileUI);
+    callback delete_profile(string);
+    callback set_cpu_max(int);
+    callback set_cpu_epp(string);
+    callback set_cpu_power_limits(int, int);
+    callback set_gpu_clock(int, int);
+    callback set_gpu_power_limit(int);
+    callback set_platform_profile(string);
+    callback set_battery_threshold(int);
+    callback toggle_e_cores(bool);
+    callback set_fan_speed(int, int);
+    callback set_fan_auto(int);
+    callback apply_fan_curve(int, string);
+    callback select_curve_point(int);
+    callback canvas_pointer_down(float, float);
+    callback canvas_dragged(float, float);
+    callback add_curve_point(float, float);
+    callback add_point_from_inputs(string, string);
+    callback delete_curve_point(int);
+    callback update_selected_point_temp(float);
+    callback update_selected_point_speed(float);
+    callback apply_selected_point_edits(string, string);
+    callback select_fan_preset(string);
+    callback reset_fan_curve();
+    callback save_named_curve(string);
+    callback load_named_curve(string);
+    callback set_sensor_source(string);
+    callback open_link(string);
+    callback copy_diagnostics(string);
+    callback run_diagnostics();
+
+    VerticalBox {
+        padding: 0;
+        spacing: 0;
+
+        // Disconnected Reconnection Banner
+        if !is_connected : Rectangle {
+            height: 38px;
+            background: Theme.error;
+            HorizontalBox {
+                alignment: center;
+                spacing: 8px;
+                padding: 4px;
+                VerticalLayout { alignment: center; IconDisplay { icon: IconSet.ShieldAlert; stroke: #FFFFFF; size: 16px; } }
+                Text {
+                    text: root.connection_status;
+                    color: #FFFFFF;
+                    font_size: 12px;
+                    font_weight: 700;
+                    vertical-alignment: center;
+                }
+            }
+        }
+
+        // Main App Layout: Sidebar + Content
+        HorizontalBox {
+            padding: 0;
+            spacing: 0;
+
+            // SIDEBAR (Width: 210px)
+            Rectangle {
+                width: 210px;
+                background: Theme.bg_sidebar;
+                VerticalBox {
+                    padding: 20px;
+                    spacing: 12px;
+                    alignment: start;
+
+                    // Brand Logo with Clean 1.0 Pill
+                    HorizontalLayout {
+                        spacing: 10px;
+                        alignment: center;
+                        padding_bottom: 12px;
+                        Rectangle {
+                            width: 36px;
+                            height: 36px;
+                            background: Theme.accent_glow;
+                            border_width: 1px;
+                            border_color: Theme.accent_border;
+                            border_radius: Theme.radius;
+                            HorizontalLayout {
+                                alignment: center;
+                                Image {
+                                    source: @image-url("logo.svg");
+                                    width: 24px;
+                                    height: 24px;
+                                }
+                            }
+                        }
+                        VerticalBox {
+                            alignment: center;
+                            spacing: 1px;
+                            HorizontalBox {
+                                padding: 0;
+                                spacing: 6px;
+                                alignment: start;
+                                Text {
+                                    text: "CapeIt";
+                                    font_size: 19px;
+                                    font_weight: 800;
+                                    color: Theme.text_main;
+                                    vertical_alignment: center;
+                                }
+                                Rectangle {
+                                    background: Theme.accent_glow;
+                                    border_radius: Theme.radius_sm;
+                                    border_width: 1px;
+                                    border_color: Theme.accent_border;
+                                    height: 18px;
+                                    HorizontalBox {
+                                        padding-left: 6px;
+                                        padding-right: 6px;
+                                        Text {
+                                            text: "v1.0";
+                                            color: Theme.accent_red;
+                                            font_size: 10px;
+                                            font_weight: 700;
+                                            vertical_alignment: center;
+                                        }
+                                    }
+                                }
+                            }
+                            Text {
+                                text: "Hardware & Thermals";
+                                font_size: 11px;
+                                color: Theme.text_dim;
+                            }
+                        }
+                    }
+
+                    Rectangle { height: 1px; background: Theme.border_color; }
+
+                    // Navigation Items
+                    NavBtn {
+                        text: "Dashboard"; active: active_side == 0; clicked => { active_side = 0 }
+                        IconDisplay { icon: IconSet.LayoutDashboard; stroke: active_side == 0 ? Theme.accent_red : Theme.text_muted; size: 18px; }
+                    }
+                    NavBtn {
+                        text: "Profiles"; active: active_side == 1; clicked => { active_side = 1 }
+                        IconDisplay { icon: IconSet.SlidersHorizontal; stroke: active_side == 1 ? Theme.accent_red : Theme.text_muted; size: 18px; }
+                    }
+                    NavBtn {
+                        text: "Fan Control"; active: active_side == 2; clicked => { active_side = 2 }
+                        IconDisplay { icon: IconSet.Fan; stroke: active_side == 2 ? Theme.accent_red : Theme.text_muted; size: 18px; }
+                    }
+                    NavBtn {
+                        text: "Manual Tune"; active: active_side == 3; clicked => { active_side = 3 }
+                        IconDisplay { icon: IconSet.Sliders; stroke: active_side == 3 ? Theme.accent_red : Theme.text_muted; size: 18px; }
+                    }
+                    NavBtn {
+                        text: "Battery & Power"; active: active_side == 4; clicked => { active_side = 4 }
+                        IconDisplay { icon: IconSet.Battery; stroke: active_side == 4 ? Theme.accent_red : Theme.text_muted; size: 18px; }
+                    }
+                    NavBtn {
+                        text: "Diagnostics"; active: active_side == 5; clicked => { active_side = 5 }
+                        IconDisplay { icon: IconSet.Search; stroke: active_side == 5 ? Theme.accent_red : Theme.text_muted; size: 18px; }
+                    }
+                    NavBtn {
+                        text: "About"; active: active_side == 6; clicked => { active_side = 6 }
+                        IconDisplay { icon: IconSet.Info; stroke: active_side == 6 ? Theme.accent_red : Theme.text_muted; size: 18px; }
+                    }
+
+                    Rectangle { vertical_stretch: 1; }
+                }
+                Rectangle { width: 1px; background: Theme.border_color; x: parent.width - 1px; }
+            }
+
+            // CONTENT VIEWPORT
+            VerticalLayout {
+                padding: 24px;
+                spacing: 16px;
+
+                // TOP HEADER BAR
+                HeaderBar {
+                    // Left: Clean Active Page Title
+                    Text {
+                        text: active_side == 0 ? "Dashboard" :
+                              (active_side == 1 ? "Profiles" :
+                              (active_side == 2 ? "Fan Control" :
+                              (active_side == 3 ? "Manual Tune" :
+                              (active_side == 4 ? "Battery & Power" :
+                              (active_side == 5 ? "Diagnostics" : "About")))));
+                        color: Theme.text_main;
+                        font_size: 15px;
+                        font_weight: 700;
+                        vertical_alignment: center;
+                    }
+
+                    // Right: System Health Pills & Power Status
+                    HorizontalLayout {
+                        spacing: 8px;
+                        alignment: center;
+
+                        // Active Profile Pill
+                        StatusPill {
+                            text: active_profile == "manual" ? "Manual Override" : active_profile;
+                            text_color: active_profile == "manual" ? Theme.warning : Theme.text_main;
+                            pill_background: active_profile == "manual" ? #2C1E14 : Theme.accent_glow;
+                            pill_border: active_profile == "manual" ? Theme.warning : Theme.accent_border;
+                            has_dot: true;
+                            dot_color: active_profile == "manual" ? Theme.warning : Theme.accent_red;
+                        }
+
+                        // ACPI Platform Profile Pill
+                        if supports_platform_profile : StatusPill {
+                            text: "ACPI: " + platform_profile;
+                            text_color: Theme.text_muted;
+                            pill_background: Theme.bg_elevated;
+                            pill_border: Theme.border_color;
+                        }
+
+                        // Power Source Pill
+                        StatusPill {
+                            text: ac_connected ? "AC Mains" : "\{battery_capacity}%";
+                            text_color: ac_connected ? Theme.text_main : Theme.warning;
+                            pill_background: ac_connected ? Theme.bg_elevated : #221A0F;
+                            pill_border: ac_connected ? Theme.border_color : Theme.warning;
+                            IconDisplay {
+                                icon: ac_connected ? IconSet.Zap : IconSet.Battery;
+                                stroke: ac_connected ? Theme.accent_red : Theme.warning;
+                                size: 13px;
+                            }
+                        }
+
+                        // Throttled / Optimal Badge
+                        StatusPill {
+                            text: is_throttled ? "Throttled" : "Optimal";
+                            text_color: is_throttled ? Theme.error : Theme.success;
+                            pill_background: is_throttled ? #2D171B : #11281D;
+                            pill_border: is_throttled ? Theme.error : #1E4D36;
+                            IconDisplay {
+                                icon: is_throttled ? IconSet.ShieldAlert : IconSet.ShieldCheck;
+                                stroke: is_throttled ? Theme.error : Theme.success;
+                                size: 13px;
+                            }
+                        }
+                    }
+                }
+
+                // ==========================================================
+                // PAGE 0: DASHBOARD (Clean 3-Card Vitals Grid)
+                // ==========================================================
+                if active_side == 0 : VerticalLayout {
+                    spacing: 16px;
+                    vertical_stretch: 1;
+
+                    // 3-Card Vitals Grid
+                    HorizontalLayout {
+                        spacing: 14px;
+
+                        // 1. CPU Vitals Card
+                        HubCard {
+                            title: "CPU Vitals";
+                            horizontal_stretch: 1;
+                            VerticalBox {
+                                spacing: 12px;
+                                Text {
+                                    text: cpu_name;
+                                    color: Theme.text_main;
+                                    font_size: 13px;
+                                    font_weight: 700;
+                                    overflow: elide;
+                                }
+                                MiniStat {
+                                    label: "CPU Usage";
+                                    value: "\{round(cpu_usage)}%";
+                                    progress: cpu_usage / 100.0;
+                                    bar_color: cpu_usage > 85 ? Theme.error : Theme.accent_red;
+                                    IconDisplay { icon: IconSet.Gauge; stroke: Theme.text_muted; size: 14px; }
+                                }
+                                MiniStat {
+                                    label: "Package Temperature";
+                                    value: "\{round(cpu_temp)}°C";
+                                    progress: cpu_temp / 100.0;
+                                    bar_color: cpu_temp < 65 ? Theme.accent_red : (cpu_temp < 82 ? Theme.warning : Theme.error);
+                                    IconDisplay { icon: IconSet.Thermometer; stroke: Theme.text_muted; size: 14px; }
+                                }
+                                MiniStat {
+                                    label: "Package Power";
+                                    value: "\{round(cpu_power_w * 10) / 10.0} W";
+                                    progress: cpu_power_w / 120.0;
+                                    bar_color: Theme.accent_red;
+                                    IconDisplay { icon: IconSet.Zap; stroke: Theme.accent_red; size: 14px; }
+                                }
+                                HorizontalBox {
+                                    alignment: space_between;
+                                    Text { text: "Average Clock: \{cpu_clock} MHz"; color: Theme.text_muted; font_size: 11px; }
+                                    Text { text: "Governor: \{cpu_epp}"; color: Theme.accent_crimson; font_size: 11px; font_weight: 600; }
+                                }
+                            }
+                        }
+
+                        // 2. GPU Vitals Card
+                        HubCard {
+                            title: "GPU Vitals";
+                            horizontal_stretch: 1;
+                            opacity: gpu_is_suspended ? 0.8 : 1.0;
+
+                            VerticalBox {
+                                spacing: 12px;
+                                HorizontalBox {
+                                    alignment: space_between;
+                                    Text { text: gpu_name; color: Theme.text_main; font_size: 13px; font_weight: 700; overflow: elide; horizontal_stretch: 1; }
+                                    if gpu_is_suspended : Rectangle {
+                                        background: Theme.accent_glow;
+                                        border_radius: Theme.radius_sm;
+                                        border_width: 1px;
+                                        border_color: Theme.warning;
+                                        height: 20px;
+                                        HorizontalBox {
+                                            padding-left: 6px; padding-right: 6px;
+                                            Text { text: "Suspended (D3cold)"; color: Theme.warning; font_size: 10px; font_weight: 700; vertical_alignment: center; }
+                                        }
+                                    }
+                                }
+
+                                if gpu_is_suspended : VerticalBox {
+                                    spacing: 8px;
+                                    alignment: center;
+                                    height: 170px;
+                                    IconDisplay { icon: IconSet.PowerOff; stroke: Theme.warning; size: 32px; }
+                                    Text { text: "Discrete GPU in low-power RTD3 D3cold state"; color: Theme.text_muted; font_size: 12px; horizontal_alignment: center; }
+                                    Text { text: "0.0 W · Zero battery drain"; color: Theme.success; font_size: 12px; font_weight: 700; horizontal_alignment: center; }
+                                }
+
+                                if !gpu_is_suspended : VerticalBox {
+                                    spacing: 12px;
+                                    MiniStat {
+                                        label: "GPU Usage";
+                                        value: "\{round(gpu_usage)}%";
+                                        progress: gpu_usage / 100.0;
+                                        bar_color: gpu_usage > 85 ? Theme.error : Theme.accent_red;
+                                        IconDisplay { icon: IconSet.Gauge; stroke: Theme.text_muted; size: 14px; }
+                                    }
+                                    MiniStat {
+                                        label: "Core Temperature";
+                                        value: "\{round(gpu_temp)}°C";
+                                        progress: gpu_temp / 100.0;
+                                        bar_color: gpu_temp < 65 ? Theme.accent_red : (gpu_temp < 82 ? Theme.warning : Theme.error);
+                                        IconDisplay { icon: IconSet.Thermometer; stroke: Theme.text_muted; size: 14px; }
+                                    }
+                                    MiniStat {
+                                        label: "VRAM Usage";
+                                        value: "\{vram_used} / \{vram_total} MB";
+                                        progress: vram_total > 0 ? vram_used / vram_total : 0;
+                                        bar_color: Theme.accent_red;
+                                        IconDisplay { icon: IconSet.HardDrive; stroke: Theme.accent_red; size: 14px; }
+                                    }
+                                    HorizontalBox {
+                                        alignment: space_between;
+                                        Text { text: "Core Clock: \{gpu_clock} MHz"; color: Theme.text_muted; font_size: 11px; }
+                                        Text { text: "TGP Power: \{round(gpu_power_w * 10) / 10.0} W"; color: Theme.accent_crimson; font_size: 11px; font_weight: 700; }
+                                    }
+                                }
+                            }
+                        }
+
+                        // 3. Cooling & Acoustics Card
+                        HubCard {
+                            title: "Cooling & Acoustics";
+                            horizontal_stretch: 1;
+                            VerticalBox {
+                                spacing: 12px;
+                                MiniStat {
+                                    label: "CPU Fan Speed";
+                                    value: fan_cpu_rpm > 0 ? "\{fan_cpu_rpm} RPM" : "Passive (0 RPM)";
+                                    progress: fan_cpu_rpm / 6000.0;
+                                    bar_color: Theme.accent_red;
+                                    IconDisplay { icon: IconSet.Fan; stroke: Theme.accent_red; size: 14px; }
+                                }
+                                MiniStat {
+                                    label: "GPU Fan Speed";
+                                    value: fan_gpu_rpm > 0 ? "\{fan_gpu_rpm} RPM" : "Passive (0 RPM)";
+                                    progress: fan_gpu_rpm / 6000.0;
+                                    bar_color: Theme.accent_crimson;
+                                    IconDisplay { icon: IconSet.Fan; stroke: Theme.accent_crimson; size: 14px; }
+                                }
+                                HorizontalBox {
+                                    alignment: space_between;
+                                    Text { text: "CPU: \{fan_cpu_speed_pct > 0 ? "\{fan_cpu_speed_pct}% Manual" : fan_cpu_mode}"; color: Theme.text_muted; font_size: 11px; }
+                                    Text { text: "GPU: \{fan_gpu_speed_pct > 0 ? "\{fan_gpu_speed_pct}% Manual" : fan_gpu_mode}"; color: Theme.text_muted; font_size: 11px; }
+                                }
+                            }
+                        }
+                    }
+
+                    // Single-click Tactile Platform Profile Switcher Bar
+                    CardBar {
+                        height: 48px;
+
+                        HorizontalLayout {
+                            spacing: 8px;
+                            alignment: center;
+                            IconDisplay { icon: IconSet.SlidersHorizontal; stroke: Theme.accent_red; size: 16px; }
+                            Text { text: "Platform Operating Mode:"; color: Theme.text_main; font_size: 12px; font_weight: 700; vertical_alignment: center; }
+                        }
+
+                        if supports_platform_profile : HorizontalLayout {
+                            spacing: 8px;
+                            alignment: center;
+                            for oem_mode in available_platform_profiles : ModePill {
+                                text: oem_mode;
+                                active: (platform_profile == oem_mode && active_profile != "manual");
+                                clicked => {
+                                    root.set_platform_profile(oem_mode);
+                                    active_profile = oem_mode;
+                                }
+                            }
+                        }
+                    }
+
+                    // System Footer (Clean single row: Kernel, Uptime, Physical RAM)
+                    CardBar {
+                        height: 44px;
+
+                        HorizontalLayout {
+                            spacing: 8px;
+                            alignment: center;
+                            IconDisplay { icon: IconSet.Activity; stroke: Theme.text_muted; size: 14px; }
+                            Text { text: "Kernel: " + kernel; color: Theme.text_muted; font_size: 12px; vertical_alignment: center; }
+                        }
+
+                        HorizontalLayout {
+                            spacing: 8px;
+                            alignment: center;
+                            IconDisplay { icon: IconSet.Clock; stroke: Theme.text_muted; size: 14px; }
+                            Text { text: "Uptime: " + uptime; color: Theme.text_muted; font_size: 12px; vertical_alignment: center; }
+                        }
+
+                        HorizontalLayout {
+                            spacing: 8px;
+                            alignment: center;
+                            IconDisplay { icon: IconSet.MemoryStick; stroke: Theme.text_muted; size: 14px; }
+                            Text { text: "Memory: \{round(ram_used * 10) / 10.0} / \{round(ram_total * 10) / 10.0} GB"; color: Theme.text_main; font_size: 12px; font_weight: 700; vertical_alignment: center; }
+                        }
+                    }
+
+                    Rectangle { vertical_stretch: 1; }
+                }
+
+                // ==========================================================
+                // PAGE 1: PROFILES (Clean 2-Section Split)
+                // ==========================================================
+                if active_side == 1 : ScrollView {
+                    vertical_stretch: 1;
+                    VerticalLayout {
+                        spacing: 16px;
+                        padding_bottom: 24px;
+                        alignment: start;
+
+                        // Header Bar
+                        HorizontalLayout {
+                            alignment: space-between;
+                            VerticalLayout {
+                                alignment: center;
+                                spacing: 2px;
+                                Text { text: "Operating Profiles"; font_size: 16px; font_weight: 800; color: Theme.text_main; }
+                                Text { text: "Configure stock OEM platform profiles and custom multi-subsystem limits"; color: Theme.text_muted; font_size: 11px; }
+                            }
+                            VerticalLayout {
+                                alignment: center;
+                                IconButton {
+                                    primary: true;
+                                    width: 132px;
+                                    clicked => {
+                                        current_name = ""; current_desc = "Custom performance configuration";
+                                        current_cpu = "3200"; current_gpu = "1905";
+                                        current_pl1 = "45"; current_pl2 = "55";
+                                        current_epp = "balance_performance"; current_platform = "balanced";
+                                        current_fan_mode = "Auto";
+                                        modal_error = "";
+                                        is_editing = false;
+                                        show_create_modal = true;
+                                    }
+                                    HorizontalLayout {
+                                        spacing: 6px; alignment: center;
+                                        VerticalLayout { alignment: center; IconDisplay { icon: IconSet.Plus; size: 15px; stroke: Theme.bg_deep; } }
+                                        Text { text: "New Profile"; color: Theme.bg_deep; font_weight: 700; font_size: 11px; vertical_alignment: center; }
+                                    }
+                                }
+                            }
+                        }
+
+                        // SECTION 1: STOCK OEM / BIOS FIRMWARE PROFILES
+                        HubCard {
+                            title: "Stock OEM Firmware Profiles";
+                            VerticalLayout {
+                                spacing: 12px;
+                                alignment: start;
+                                Text {
+                                    text: "Factory Embedded Controller (EC) platform performance modes provided directly by laptop firmware.";
+                                    color: Theme.text_muted;
+                                    font_size: 11px;
+                                }
+
+                                if supports_platform_profile : HorizontalLayout {
+                                    spacing: 12px;
+                                    for oem_mode in available_platform_profiles : Rectangle {
+                                        height: 76px;
+                                        min-width: 0px;
+                                        horizontal_stretch: 1;
+                                        background: (platform_profile == oem_mode && active_profile != "manual") ? Theme.accent_glow : Theme.bg_surface;
+                                        border_radius: Theme.radius;
+                                        border_width: 1px;
+                                        border_color: (platform_profile == oem_mode && active_profile != "manual") ? Theme.accent_red : Theme.border_color;
+
+                                        oem_touch := TouchArea {
+                                            clicked => {
+                                                root.set_platform_profile(oem_mode);
+                                                active_profile = oem_mode;
+                                            }
+                                        }
+
+                                        VerticalLayout {
+                                            padding: 12px;
+                                            alignment: space-between;
+                                            spacing: 6px;
+                                            HorizontalLayout {
+                                                spacing: 6px;
+                                                alignment: space-between;
+                                                Text {
+                                                    text: oem_mode;
+                                                    font_weight: 700;
+                                                    font_size: 13px;
+                                                    overflow: elide;
+                                                    horizontal_stretch: 1;
+                                                    color: (platform_profile == oem_mode && active_profile != "manual") ? Theme.accent_red : (oem_touch.has-hover ? Theme.text_main : Theme.text_muted);
+                                                    vertical_alignment: center;
+                                                }
+                                                if (platform_profile == oem_mode && active_profile != "manual") : VerticalLayout {
+                                                    alignment: center;
+                                                    Rectangle {
+                                                        width: 18px; height: 18px;
+                                                        border_radius: 9px;
+                                                        background: Theme.accent_red;
+                                                        HorizontalLayout {
+                                                            alignment: center;
+                                                            VerticalLayout {
+                                                                alignment: center;
+                                                                IconDisplay { icon: IconSet.Check; stroke: Theme.bg_deep; size: 12px; }
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                            HorizontalLayout {
+                                                spacing: 6px;
+                                                alignment: space-between;
+                                                Text { text: "Firmware EC"; font_size: 10px; color: Theme.text_dim; vertical_alignment: center; }
+                                                Text { text: (platform_profile == oem_mode && active_profile != "manual") ? "Active" : "Click to select"; font_size: 10px; font_weight: 600; color: (platform_profile == oem_mode && active_profile != "manual") ? Theme.accent_red : Theme.text_dim; vertical_alignment: center; }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                if !supports_platform_profile : Rectangle {
+                                    height: 48px;
+                                    background: Theme.bg_surface;
+                                    border_width: 1px;
+                                    border_color: Theme.border_color;
+                                    border_radius: Theme.radius;
+                                    HorizontalLayout {
+                                        padding-left: 16px; padding-right: 16px; spacing: 10px;
+                                        VerticalLayout { alignment: center; IconDisplay { icon: IconSet.ShieldAlert; stroke: Theme.text_muted; size: 16px; } }
+                                        Text {
+                                            text: "Stock OEM platform profiles are not supported or exposed by hardware firmware on this system.";
+                                            color: Theme.text_muted;
+                                            font_size: 11px;
+                                            vertical_alignment: center;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // SECTION 2: USER DEFINED & HARDWARE PROFILES
+                        HubCard {
+                            title: "Custom User Profiles";
+                            VerticalLayout {
+                                spacing: 12px;
+                                alignment: start;
+                                Text {
+                                    text: "Custom hardware profiles tuning CPU operating frequencies, GPU locked clocks, PL1/PL2 power limits, and cooling fan acoustic modes.";
+                                    color: Theme.text_muted;
+                                    font_size: 11px;
+                                }
+
+                                if power_profiles.length > 0 : VerticalLayout {
+                                    spacing: 10px;
+                                    alignment: start;
+                                    for p in power_profiles : Card {
+                                        height: 92px;
+                                        HorizontalLayout {
+                                            padding: 14px;
+                                            spacing: 16px;
+
+                                            // Profile Title & Description
+                                            VerticalLayout {
+                                                alignment: center;
+                                                spacing: 4px;
+                                                width: 190px;
+                                                HorizontalLayout {
+                                                    spacing: 8px;
+                                                    alignment: start;
+                                                    Text {
+                                                        text: p.name;
+                                                        color: active_profile == p.name ? Theme.accent_red : Theme.text_main;
+                                                        font_weight: 700;
+                                                        font_size: 14px;
+                                                        vertical_alignment: center;
+                                                        overflow: elide;
+                                                    }
+                                                    VerticalLayout {
+                                                        alignment: center;
+                                                        Rectangle {
+                                                            background: Theme.bg_elevated;
+                                                            border_radius: Theme.radius_sm;
+                                                            border_width: 1px;
+                                                            border_color: Theme.border_color;
+                                                            height: 18px;
+                                                            HorizontalLayout {
+                                                                padding-left: 6px; padding-right: 6px;
+                                                                alignment: center;
+                                                                Text { text: p.is_system ? "System" : "User"; color: Theme.text_muted; font_size: 10px; font_weight: 600; vertical_alignment: center; }
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                                Text { text: p.description; color: Theme.text_muted; font_size: 11px; overflow: elide; }
+                                            }
+
+                                            VerticalLayout {
+                                                alignment: center;
+                                                Rectangle { width: 1px; background: Theme.border_color; height: 48px; }
+                                            }
+
+                                            // Parameter Badges
+                                            VerticalLayout {
+                                                alignment: center;
+                                                spacing: 6px;
+                                                horizontal_stretch: 1;
+
+                                                // Row 1: Hardware Core Frequency & Power Envelopes
+                                                HorizontalLayout {
+                                                    spacing: 8px;
+                                                    alignment: start;
+
+                                                    Badge { text: "CPU: " + (p.cpu_mhz > 0 ? (p.cpu_mhz + " MHz") : "Max"); badge_color: Theme.border_color; badge_bg: Theme.bg_elevated; }
+                                                    Badge { text: "GPU: " + (p.gpu_mhz > 0 ? (p.gpu_mhz + " MHz") : "Auto"); badge_color: Theme.border_color; badge_bg: Theme.bg_elevated; }
+                                                    Badge { text: "PL1/PL2: " + (p.p_long > 0 ? (p.p_long + "W") : "Auto") + "/" + (p.p_short > 0 ? (p.p_short + "W") : "Auto"); badge_color: Theme.accent_border; badge_bg: Theme.accent_glow; text_color: Theme.accent_crimson; }
+                                                }
+
+                                                // Row 2: Kernel EPP Hint, ACPI Platform Profile, and Fan Mode
+                                                HorizontalLayout {
+                                                    spacing: 8px;
+                                                    alignment: start;
+
+                                                    Badge { text: "EPP: " + p.epp; badge_color: Theme.border_color; badge_bg: Theme.bg_elevated; text_color: Theme.text_muted; }
+                                                    Badge { text: "ACPI: " + p.platform_profile; badge_color: Theme.border_color; badge_bg: Theme.bg_elevated; text_color: Theme.text_muted; }
+                                                    Badge { text: "Fan: " + (p.fan_mode != "" ? p.fan_mode : "Auto"); badge_color: Theme.accent_border; badge_bg: Theme.accent_glow; text_color: Theme.accent_crimson; }
+                                                }
+                                            }
+
+                                            // Actions
+                                            VerticalLayout {
+                                                alignment: center;
+                                                HorizontalLayout {
+                                                    spacing: 8px;
+                                                    alignment: end;
+                                                IconButton {
+                                                    primary: active_profile == p.name;
+                                                    clicked => { root.apply_profile(p.name) }
+                                                    IconDisplay { icon: IconSet.Check; stroke: active_profile == p.name ? Theme.bg_deep : Theme.text_main; size: 16px; }
+                                                }
+                                                if !p.is_system : IconButton {
+                                                    clicked => {
+                                                        current_name = p.name;
+                                                        current_desc = p.description;
+                                                        current_cpu = "\{p.cpu_mhz}";
+                                                        current_gpu = "\{p.gpu_mhz}";
+                                                        current_pl1 = "\{p.p_long}";
+                                                        current_pl2 = "\{p.p_short}";
+                                                        current_epp = p.epp;
+                                                        current_platform = p.platform_profile;
+                                                        current_fan_mode = p.fan_mode != "" ? p.fan_mode : "Auto";
+                                                        modal_error = "";
+                                                        is_editing = true;
+                                                        show_create_modal = true;
+                                                    }
+                                                    IconDisplay { icon: IconSet.Pencil; stroke: Theme.text_main; size: 15px; }
+                                                }
+                                                if !p.is_system : IconButton {
+                                                    icon_color: Theme.error;
+                                                    clicked => {
+                                                        confirm_action_type = "delete_profile";
+                                                        confirm_target_name = p.name;
+                                                        confirm_point_idx = -1;
+                                                        confirm_title = "Delete Hardware Profile";
+                                                        confirm_message = "Are you sure you want to permanently delete '" + p.name + "'? This action cannot be undone.";
+                                                        confirm_btn_text = "Delete Profile";
+                                                        show_confirm_modal = true;
+                                                    }
+                                                    IconDisplay { icon: IconSet.Trash2; stroke: Theme.error; size: 15px; }
+                                                }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                if power_profiles.length == 0 : Rectangle {
+                                    height: 80px;
+                                    background: Theme.bg_surface;
+                                    border_width: 1px;
+                                    border_color: Theme.border_color;
+                                    border_radius: Theme.radius;
+                                    HorizontalLayout {
+                                        padding-left: 18px; padding-right: 18px; spacing: 14px;
+                                        VerticalLayout { alignment: center; IconDisplay { icon: IconSet.SlidersHorizontal; stroke: Theme.text_muted; size: 22px; } }
+                                        VerticalLayout {
+                                            alignment: center; spacing: 3px;
+                                            Text { text: "No custom profiles configured"; font_size: 13px; font_weight: 700; color: Theme.text_main; }
+                                            Text { text: "Click 'New Profile' above to create custom hardware limits and fan settings."; font_size: 11px; color: Theme.text_muted; }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // ==========================================================
+                // PAGE 2: FAN CONTROL (Sleek Curve Editor & Calibration)
+                // ==========================================================
+                if active_side == 2 : ScrollView {
+                    vertical_stretch: 1;
+                    VerticalLayout {
+                        spacing: 16px;
+                        padding_bottom: 24px;
+                        alignment: start;
+
+                        // Header Bar
+                        HorizontalLayout {
+                            alignment: space-between;
+                            VerticalLayout {
+                                alignment: center;
+                                spacing: 2px;
+                                Text { text: "Cooling & Fan Acoustics"; font_size: 16px; font_weight: 800; color: Theme.text_main; }
+                                Text { text: "Hardware PWM tachometer monitoring, thermal curve graphs, and speed regulation"; color: Theme.text_muted; font_size: 11px; }
+                            }
+                            VerticalLayout {
+                                alignment: center;
+                                IconButton {
+                                    width: 140px;
+                                    clicked => {
+                                        root.set_fan_auto(1);
+                                        root.set_fan_auto(2);
+                                    }
+                                    HorizontalLayout {
+                                        padding_left: 12px; padding_right: 12px; spacing: 6px; alignment: center;
+                                        VerticalLayout { alignment: center; IconDisplay { icon: IconSet.Fan; size: 14px; stroke: Theme.text_main; } }
+                                        Text { text: "All Fans Auto"; font_size: 11px; font_weight: 700; color: Theme.text_main; vertical_alignment: center; }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Tachometer Cards
+                        HorizontalLayout {
+                            spacing: 14px;
+
+                            // CPU Fan Pod
+                            Card {
+                                horizontal_stretch: 1;
+                                height: 84px;
+                                HorizontalLayout {
+                                    padding: 14px; spacing: 12px;
+                                    VerticalLayout {
+                                        alignment: center; spacing: 4px; horizontal_stretch: 1;
+                                        HorizontalLayout {
+                                            spacing: 6px;
+                                            VerticalLayout { alignment: center; IconDisplay { icon: IconSet.Fan; stroke: Theme.accent_red; size: 15px; } }
+                                            Text { text: "CPU Fan (Fan 1)"; font_size: 12px; font_weight: 700; color: Theme.text_muted; vertical_alignment: center; }
+                                        }
+                                        Text {
+                                            text: fan_cpu_rpm > 0 ? "\{fan_cpu_rpm} RPM" : "Passive (0 RPM)";
+                                            font_size: 17px; font_weight: 800; color: Theme.text_main;
+                                        }
+                                    }
+                                    VerticalLayout {
+                                        alignment: center; spacing: 4px;
+                                        Badge {
+                                            text: fan_cpu_speed_pct > 0 ? "\{fan_cpu_speed_pct}% Manual" : fan_cpu_mode;
+                                            badge_color: Theme.accent_border;
+                                            badge_bg: Theme.accent_glow;
+                                            text_color: Theme.accent_red;
+                                        }
+                                        Text { text: "Operating Mode"; font_size: 10px; color: Theme.text_dim; horizontal_alignment: center; }
+                                    }
+                                }
+                            }
+
+                            // GPU Fan Pod
+                            Card {
+                                horizontal_stretch: 1;
+                                height: 84px;
+                                HorizontalLayout {
+                                    padding: 14px; spacing: 12px;
+                                    VerticalLayout {
+                                        alignment: center; spacing: 4px; horizontal_stretch: 1;
+                                        HorizontalLayout {
+                                            spacing: 6px;
+                                            VerticalLayout { alignment: center; IconDisplay { icon: IconSet.Fan; stroke: Theme.accent_crimson; size: 15px; } }
+                                            Text { text: "GPU Fan (Fan 2)"; font_size: 12px; font_weight: 700; color: Theme.text_muted; vertical_alignment: center; }
+                                        }
+                                        Text {
+                                            text: fan_gpu_rpm > 0 ? "\{fan_gpu_rpm} RPM" : "Passive (0 RPM)";
+                                            font_size: 17px; font_weight: 800; color: Theme.text_main;
+                                        }
+                                    }
+                                    VerticalLayout {
+                                        alignment: center; spacing: 4px;
+                                        Badge {
+                                            text: fan_gpu_speed_pct > 0 ? "\{fan_gpu_speed_pct}% Manual" : fan_gpu_mode;
+                                            badge_color: Theme.accent_border;
+                                            badge_bg: Theme.accent_glow;
+                                            text_color: Theme.accent_crimson;
+                                        }
+                                        Text { text: "Operating Mode"; font_size: 10px; color: Theme.text_dim; horizontal_alignment: center; }
+                                    }
+                                }
+                            }
+
+                            // Thermal Core Pod
+                            Card {
+                                horizontal_stretch: 1;
+                                min-width: 260px;
+                                height: 84px;
+                                HorizontalLayout {
+                                    padding: 14px; spacing: 12px;
+                                    VerticalLayout {
+                                        alignment: center; spacing: 4px; horizontal_stretch: 1;
+                                        HorizontalLayout {
+                                            spacing: 6px;
+                                            VerticalLayout { alignment: center; IconDisplay { icon: IconSet.Thermometer; stroke: Theme.warning; size: 15px; } }
+                                            Text { text: "Thermal Core"; font_size: 12px; font_weight: 700; color: Theme.text_muted; vertical_alignment: center; }
+                                        }
+                                        Text {
+                                            text: "\{round(cpu_temp)}°C / \{round(gpu_temp)}°C";
+                                            font_size: 17px; font_weight: 800; color: Theme.text_main;
+                                        }
+                                    }
+                                    VerticalLayout {
+                                        alignment: center; spacing: 4px;
+                                        Badge {
+                                            text: is_throttled ? "Throttled" : "Optimal";
+                                            badge_color: is_throttled ? Theme.error : #1E4D36;
+                                            badge_bg: is_throttled ? #2D171B : #11281D;
+                                            text_color: is_throttled ? Theme.error : Theme.success;
+                                        }
+                                        Text { text: "Headroom"; font_size: 10px; color: Theme.text_dim; horizontal_alignment: center; }
+                                    }
+                                }
+                            }
+                        }
+
+                        // INTERACTIVE FAN CURVE GRAPH CONTROL
+                        HubCard {
+                            title: "Interactive Fan Curve Editor";
+                            VerticalLayout {
+                                spacing: 14px;
+
+                                // Top Header Bar: Fan Target Switcher & Live Beacon Pill
+                                HorizontalLayout {
+                                    alignment: space-between;
+                                    HorizontalLayout {
+                                        spacing: 8px;
+                                        VerticalLayout {
+                                            alignment: center;
+                                            TabBtn {
+                                                text: "CPU Fan (Fan 1)";
+                                                active: selected_fan_index == 1;
+                                                clicked => { selected_fan_index = 1; }
+                                            }
+                                        }
+                                        VerticalLayout {
+                                            alignment: center;
+                                            TabBtn {
+                                                text: "GPU Fan (Fan 2)";
+                                                active: selected_fan_index == 2;
+                                                clicked => { selected_fan_index = 2; }
+                                            }
+                                        }
+                                    }
+
+                                    // Live Beacon Badge
+                                    VerticalLayout {
+                                        alignment: center;
+                                        Rectangle {
+                                            background: Theme.accent_glow;
+                                            border_radius: Theme.radius_sm;
+                                            border_width: 1px;
+                                            border_color: Theme.accent_border;
+                                            height: 28px;
+                                            HorizontalLayout {
+                                                padding_left: 10px; padding_right: 10px; spacing: 8px;
+                                                VerticalLayout {
+                                                    alignment: center;
+                                                    Rectangle { width: 6px; height: 6px; background: Theme.accent_red; border_radius: 3px; }
+                                                }
+                                                Text {
+                                                    text: "Live " + (selected_sensor_source == "cpu_package" ? "CPU" : (selected_sensor_source == "gpu_core" ? "GPU" : "Max")) + ": " + round(active_sensor_temp) + "°C  ➔  Target: " + live_target_fan_speed + "%";
+                                                    color: Theme.text_main;
+                                                    font_size: 11px;
+                                                    font_weight: 600;
+                                                    vertical_alignment: center;
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // Coordinate Plot Area
+                                Rectangle {
+                                    height: 250px;
+                                    background: #111317;
+                                    border_radius: Theme.radius;
+                                    border_width: 1px;
+                                    border_color: Theme.border_color;
+
+                                    // Y-Axis Speed Scale Labels
+                                    VerticalLayout {
+                                        x: 10px; y: 14px; width: 40px; height: parent.height - 42px;
+                                        alignment: space-between;
+                                        Text { text: "100%"; color: Theme.text_dim; font_size: 10px; font_weight: 600; horizontal_alignment: right; }
+                                        Text { text: "75%"; color: Theme.text_dim; font_size: 10px; font_weight: 600; horizontal_alignment: right; }
+                                        Text { text: "50%"; color: Theme.text_dim; font_size: 10px; font_weight: 600; horizontal_alignment: right; }
+                                        Text { text: "25%"; color: Theme.text_dim; font_size: 10px; font_weight: 600; horizontal_alignment: right; }
+                                        Text { text: "0%"; color: Theme.text_dim; font_size: 10px; font_weight: 600; horizontal_alignment: right; }
+                                    }
+
+                                    // Graph Canvas (clipped for grid, paths, and live vertical line)
+                                    graph_canvas := Rectangle {
+                                        x: 58px; y: 14px;
+                                        width: parent.width - 74px;
+                                        height: parent.height - 42px;
+                                        clip: true;
+
+                                        // Horizontal Grid lines
+                                        Rectangle { y: 0; width: parent.width; height: 1px; background: #222630; }
+                                        Rectangle { y: parent.height * 0.25; width: parent.width; height: 1px; background: #222630; }
+                                        Rectangle { y: parent.height * 0.50; width: parent.width; height: 1px; background: #222630; }
+                                        Rectangle { y: parent.height * 0.75; width: parent.width; height: 1px; background: #222630; }
+                                        Rectangle { y: parent.height - 1px; width: parent.width; height: 1px; background: #323846; }
+
+                                        // Vertical Grid lines
+                                        Rectangle { x: parent.width * (45.0 - 30.0) / 70.0; y: 0; width: 1px; height: parent.height; background: #222630; }
+                                        Rectangle { x: parent.width * (60.0 - 30.0) / 70.0; y: 0; width: 1px; height: parent.height; background: #222630; }
+                                        Rectangle { x: parent.width * (75.0 - 30.0) / 70.0; y: 0; width: 1px; height: parent.height; background: #222630; }
+                                        Rectangle { x: parent.width * (90.0 - 30.0) / 70.0; y: 0; width: 1px; height: parent.height; background: #222630; }
+
+                                        // Subtle Gradient Area Under Curve
+                                        if root.fan_curve_points.length > 0 : Path {
+                                            width: 100%;
+                                            height: 100%;
+                                            viewbox-x: 0;
+                                            viewbox-y: 0;
+                                            viewbox-width: Math.max(1.0, graph_canvas.width / 1px);
+                                            viewbox-height: Math.max(1.0, graph_canvas.height / 1px);
+                                            fill: @linear-gradient(180deg, #2BB5A82C 0%, #2BB5A800 100%);
+                                            stroke: transparent;
+
+                                            MoveTo {
+                                                x: 0;
+                                                y: (graph_canvas.height / 1px) * Math.max(0.0, Math.min(1.0, 1.0 - (root.fan_curve_points[0].speed / 100.0)));
+                                            }
+                                            LineTo {
+                                                x: (graph_canvas.width / 1px) * Math.max(0.0, Math.min(1.0, (root.fan_curve_points[Math.min(0, root.fan_curve_points.length - 1)].temp - 30.0) / 70.0));
+                                                y: (graph_canvas.height / 1px) * Math.max(0.0, Math.min(1.0, 1.0 - (root.fan_curve_points[Math.min(0, root.fan_curve_points.length - 1)].speed / 100.0)));
+                                            }
+                                            LineTo {
+                                                x: (graph_canvas.width / 1px) * Math.max(0.0, Math.min(1.0, (root.fan_curve_points[Math.min(1, root.fan_curve_points.length - 1)].temp - 30.0) / 70.0));
+                                                y: (graph_canvas.height / 1px) * Math.max(0.0, Math.min(1.0, 1.0 - (root.fan_curve_points[Math.min(1, root.fan_curve_points.length - 1)].speed / 100.0)));
+                                            }
+                                            LineTo {
+                                                x: (graph_canvas.width / 1px) * Math.max(0.0, Math.min(1.0, (root.fan_curve_points[Math.min(2, root.fan_curve_points.length - 1)].temp - 30.0) / 70.0));
+                                                y: (graph_canvas.height / 1px) * Math.max(0.0, Math.min(1.0, 1.0 - (root.fan_curve_points[Math.min(2, root.fan_curve_points.length - 1)].speed / 100.0)));
+                                            }
+                                            LineTo {
+                                                x: (graph_canvas.width / 1px) * Math.max(0.0, Math.min(1.0, (root.fan_curve_points[Math.min(3, root.fan_curve_points.length - 1)].temp - 30.0) / 70.0));
+                                                y: (graph_canvas.height / 1px) * Math.max(0.0, Math.min(1.0, 1.0 - (root.fan_curve_points[Math.min(3, root.fan_curve_points.length - 1)].speed / 100.0)));
+                                            }
+                                            LineTo {
+                                                x: (graph_canvas.width / 1px) * Math.max(0.0, Math.min(1.0, (root.fan_curve_points[Math.min(4, root.fan_curve_points.length - 1)].temp - 30.0) / 70.0));
+                                                y: (graph_canvas.height / 1px) * Math.max(0.0, Math.min(1.0, 1.0 - (root.fan_curve_points[Math.min(4, root.fan_curve_points.length - 1)].speed / 100.0)));
+                                            }
+                                            LineTo {
+                                                x: (graph_canvas.width / 1px) * Math.max(0.0, Math.min(1.0, (root.fan_curve_points[Math.min(5, root.fan_curve_points.length - 1)].temp - 30.0) / 70.0));
+                                                y: (graph_canvas.height / 1px) * Math.max(0.0, Math.min(1.0, 1.0 - (root.fan_curve_points[Math.min(5, root.fan_curve_points.length - 1)].speed / 100.0)));
+                                            }
+                                            LineTo {
+                                                x: (graph_canvas.width / 1px) * Math.max(0.0, Math.min(1.0, (root.fan_curve_points[Math.min(6, root.fan_curve_points.length - 1)].temp - 30.0) / 70.0));
+                                                y: (graph_canvas.height / 1px) * Math.max(0.0, Math.min(1.0, 1.0 - (root.fan_curve_points[Math.min(6, root.fan_curve_points.length - 1)].speed / 100.0)));
+                                            }
+                                            LineTo {
+                                                x: (graph_canvas.width / 1px) * Math.max(0.0, Math.min(1.0, (root.fan_curve_points[Math.min(7, root.fan_curve_points.length - 1)].temp - 30.0) / 70.0));
+                                                y: (graph_canvas.height / 1px) * Math.max(0.0, Math.min(1.0, 1.0 - (root.fan_curve_points[Math.min(7, root.fan_curve_points.length - 1)].speed / 100.0)));
+                                            }
+                                            LineTo {
+                                                x: (graph_canvas.width / 1px) * Math.max(0.0, Math.min(1.0, (root.fan_curve_points[Math.min(8, root.fan_curve_points.length - 1)].temp - 30.0) / 70.0));
+                                                y: (graph_canvas.height / 1px) * Math.max(0.0, Math.min(1.0, 1.0 - (root.fan_curve_points[Math.min(8, root.fan_curve_points.length - 1)].speed / 100.0)));
+                                            }
+                                            LineTo {
+                                                x: (graph_canvas.width / 1px) * Math.max(0.0, Math.min(1.0, (root.fan_curve_points[Math.min(9, root.fan_curve_points.length - 1)].temp - 30.0) / 70.0));
+                                                y: (graph_canvas.height / 1px) * Math.max(0.0, Math.min(1.0, 1.0 - (root.fan_curve_points[Math.min(9, root.fan_curve_points.length - 1)].speed / 100.0)));
+                                            }
+                                            LineTo {
+                                                x: graph_canvas.width / 1px;
+                                                y: (graph_canvas.height / 1px) * Math.max(0.0, Math.min(1.0, 1.0 - (root.fan_curve_points[root.fan_curve_points.length - 1].speed / 100.0)));
+                                            }
+                                            LineTo {
+                                                x: graph_canvas.width / 1px;
+                                                y: graph_canvas.height / 1px;
+                                            }
+                                            LineTo {
+                                                x: 0;
+                                                y: graph_canvas.height / 1px;
+                                            }
+                                            Close {}
+                                        }
+
+                                        // Clean Piecewise Linear Fan Curve Line
+                                        if root.fan_curve_points.length > 0 : Path {
+                                            width: 100%;
+                                            height: 100%;
+                                            viewbox-x: 0;
+                                            viewbox-y: 0;
+                                            viewbox-width: Math.max(1.0, graph_canvas.width / 1px);
+                                            viewbox-height: Math.max(1.0, graph_canvas.height / 1px);
+                                            stroke: Theme.accent_red;
+                                            stroke-width: 2.5px;
+                                            fill: transparent;
+
+                                            MoveTo {
+                                                x: 0;
+                                                y: (graph_canvas.height / 1px) * Math.max(0.0, Math.min(1.0, 1.0 - (root.fan_curve_points[0].speed / 100.0)));
+                                            }
+                                            LineTo {
+                                                x: (graph_canvas.width / 1px) * Math.max(0.0, Math.min(1.0, (root.fan_curve_points[Math.min(0, root.fan_curve_points.length - 1)].temp - 30.0) / 70.0));
+                                                y: (graph_canvas.height / 1px) * Math.max(0.0, Math.min(1.0, 1.0 - (root.fan_curve_points[Math.min(0, root.fan_curve_points.length - 1)].speed / 100.0)));
+                                            }
+                                            LineTo {
+                                                x: (graph_canvas.width / 1px) * Math.max(0.0, Math.min(1.0, (root.fan_curve_points[Math.min(1, root.fan_curve_points.length - 1)].temp - 30.0) / 70.0));
+                                                y: (graph_canvas.height / 1px) * Math.max(0.0, Math.min(1.0, 1.0 - (root.fan_curve_points[Math.min(1, root.fan_curve_points.length - 1)].speed / 100.0)));
+                                            }
+                                            LineTo {
+                                                x: (graph_canvas.width / 1px) * Math.max(0.0, Math.min(1.0, (root.fan_curve_points[Math.min(2, root.fan_curve_points.length - 1)].temp - 30.0) / 70.0));
+                                                y: (graph_canvas.height / 1px) * Math.max(0.0, Math.min(1.0, 1.0 - (root.fan_curve_points[Math.min(2, root.fan_curve_points.length - 1)].speed / 100.0)));
+                                            }
+                                            LineTo {
+                                                x: (graph_canvas.width / 1px) * Math.max(0.0, Math.min(1.0, (root.fan_curve_points[Math.min(3, root.fan_curve_points.length - 1)].temp - 30.0) / 70.0));
+                                                y: (graph_canvas.height / 1px) * Math.max(0.0, Math.min(1.0, 1.0 - (root.fan_curve_points[Math.min(3, root.fan_curve_points.length - 1)].speed / 100.0)));
+                                            }
+                                            LineTo {
+                                                x: (graph_canvas.width / 1px) * Math.max(0.0, Math.min(1.0, (root.fan_curve_points[Math.min(4, root.fan_curve_points.length - 1)].temp - 30.0) / 70.0));
+                                                y: (graph_canvas.height / 1px) * Math.max(0.0, Math.min(1.0, 1.0 - (root.fan_curve_points[Math.min(4, root.fan_curve_points.length - 1)].speed / 100.0)));
+                                            }
+                                            LineTo {
+                                                x: (graph_canvas.width / 1px) * Math.max(0.0, Math.min(1.0, (root.fan_curve_points[Math.min(5, root.fan_curve_points.length - 1)].temp - 30.0) / 70.0));
+                                                y: (graph_canvas.height / 1px) * Math.max(0.0, Math.min(1.0, 1.0 - (root.fan_curve_points[Math.min(5, root.fan_curve_points.length - 1)].speed / 100.0)));
+                                            }
+                                            LineTo {
+                                                x: (graph_canvas.width / 1px) * Math.max(0.0, Math.min(1.0, (root.fan_curve_points[Math.min(6, root.fan_curve_points.length - 1)].temp - 30.0) / 70.0));
+                                                y: (graph_canvas.height / 1px) * Math.max(0.0, Math.min(1.0, 1.0 - (root.fan_curve_points[Math.min(6, root.fan_curve_points.length - 1)].speed / 100.0)));
+                                            }
+                                            LineTo {
+                                                x: (graph_canvas.width / 1px) * Math.max(0.0, Math.min(1.0, (root.fan_curve_points[Math.min(7, root.fan_curve_points.length - 1)].temp - 30.0) / 70.0));
+                                                y: (graph_canvas.height / 1px) * Math.max(0.0, Math.min(1.0, 1.0 - (root.fan_curve_points[Math.min(7, root.fan_curve_points.length - 1)].speed / 100.0)));
+                                            }
+                                            LineTo {
+                                                x: (graph_canvas.width / 1px) * Math.max(0.0, Math.min(1.0, (root.fan_curve_points[Math.min(8, root.fan_curve_points.length - 1)].temp - 30.0) / 70.0));
+                                                y: (graph_canvas.height / 1px) * Math.max(0.0, Math.min(1.0, 1.0 - (root.fan_curve_points[Math.min(8, root.fan_curve_points.length - 1)].speed / 100.0)));
+                                            }
+                                            LineTo {
+                                                x: (graph_canvas.width / 1px) * Math.max(0.0, Math.min(1.0, (root.fan_curve_points[Math.min(9, root.fan_curve_points.length - 1)].temp - 30.0) / 70.0));
+                                                y: (graph_canvas.height / 1px) * Math.max(0.0, Math.min(1.0, 1.0 - (root.fan_curve_points[Math.min(9, root.fan_curve_points.length - 1)].speed / 100.0)));
+                                            }
+                                            LineTo {
+                                                x: graph_canvas.width / 1px;
+                                                y: (graph_canvas.height / 1px) * Math.max(0.0, Math.min(1.0, 1.0 - (root.fan_curve_points[root.fan_curve_points.length - 1].speed / 100.0)));
+                                            }
+                                        }
+
+                                        // Live Temperature Indicator Line
+                                        Rectangle {
+                                            x: graph_canvas.width * Math.max(0.0, Math.min(1.0, (root.active_sensor_temp - 30.0) / 70.0));
+                                            width: 1px;
+                                            height: parent.height;
+                                            background: #E5993B99;
+                                        }
+                                    }
+
+                                    // Unclipped overlay for control nodes, live target dot, and pointer interaction
+                                    Rectangle {
+                                        x: 58px; y: 14px;
+                                        width: parent.width - 74px;
+                                        height: parent.height - 42px;
+                                        clip: false;
+
+                                        // Live Operating Intersecting Target Point
+                                        Rectangle {
+                                            x: graph_canvas.width * Math.max(0.0, Math.min(1.0, (root.active_sensor_temp - 30.0) / 70.0)) - 5px;
+                                            y: graph_canvas.height * Math.max(0.0, Math.min(1.0, 1.0 - (root.live_target_fan_speed * 1.0 / 100.0))) - 5px;
+                                            width: 10px; height: 10px;
+                                            background: Theme.accent_red;
+                                            border_radius: 5px;
+                                            border_width: 2px;
+                                            border_color: #FFFFFF;
+                                        }
+
+                                        // Draggable Control Node Badges
+                                        for pt[idx] in root.fan_curve_points : Rectangle {
+                                            x: graph_canvas.width * Math.max(0.0, Math.min(1.0, (pt.temp - 30.0) / 70.0)) - 9px;
+                                            y: graph_canvas.height * Math.max(0.0, Math.min(1.0, 1.0 - (pt.speed / 100.0))) - 9px;
+                                            width: 18px; height: 18px;
+                                            border_radius: 9px;
+                                            background: root.selected_point_idx == idx ? #FFFFFF : Theme.accent_crimson;
+                                            border_width: 2px;
+                                            border_color: root.selected_point_idx == idx ? Theme.accent_red : #FFFFFF;
+
+                                            Text {
+                                                text: (idx + 1);
+                                                font_size: 9px;
+                                                font_weight: 800;
+                                                color: root.selected_point_idx == idx ? Theme.accent_red : #FFFFFF;
+                                                horizontal_alignment: center;
+                                                vertical_alignment: center;
+                                            }
+                                        }
+
+                                        // Canvas TouchArea for interactive clicking and dragging
+                                        canvas_touch := TouchArea {
+                                            width: 100%;
+                                            height: 100%;
+
+                                            pointer-event(event) => {
+                                                if (event.button == PointerEventButton.left && event.kind == PointerEventKind.down) {
+                                                    let click_t = 30.0 + (self.mouse-x / graph_canvas.width) * 70.0;
+                                                    let click_s = (1.0 - (self.mouse-y / graph_canvas.height)) * 100.0;
+                                                    root.canvas_pointer_down(click_t, click_s);
+                                                }
+                                            }
+
+                                            moved => {
+                                                if (self.pressed) {
+                                                    let drag_t = 30.0 + (self.mouse-x / graph_canvas.width) * 70.0;
+                                                    let drag_s = (1.0 - (self.mouse-y / graph_canvas.height)) * 100.0;
+                                                    root.canvas_dragged(drag_t, drag_s);
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    // X-Axis Temperature Scale Labels
+                                    HorizontalLayout {
+                                        x: 58px; y: parent.height - 20px;
+                                        width: parent.width - 74px;
+                                        alignment: space-between;
+                                        Text { text: "30°C"; color: Theme.text_dim; font_size: 10px; font_weight: 600; }
+                                        Text { text: "45°C"; color: Theme.text_dim; font_size: 10px; font_weight: 600; }
+                                        Text { text: "60°C"; color: Theme.text_dim; font_size: 10px; font_weight: 600; }
+                                        Text { text: "75°C"; color: Theme.text_dim; font_size: 10px; font_weight: 600; }
+                                        Text { text: "90°C"; color: Theme.text_dim; font_size: 10px; font_weight: 600; }
+                                        Text { text: "100°C"; color: Theme.text_dim; font_size: 10px; font_weight: 600; }
+                                    }
+                                }
+
+                                // Point Selector Pills
+                                HorizontalLayout {
+                                    spacing: 8px;
+                                    for pt[idx] in root.fan_curve_points : TabBtn {
+                                        active: root.selected_point_idx == idx;
+                                        horizontal_stretch: 1;
+                                        clicked => { root.select_curve_point(idx); }
+                                        text: "Pt " + (idx + 1) + ": " + round(pt.temp) + "°C ➔ " + round(pt.speed) + "%";
+                                    }
+                                }
+
+                                // Validation Banner
+                                Rectangle {
+                                    background: root.curve_is_valid ? #11281D : #2D171B;
+                                    border_radius: Theme.radius_sm;
+                                    border_width: 1px;
+                                    border_color: root.curve_is_valid ? Theme.success : Theme.error;
+                                    min-height: 32px;
+                                    HorizontalLayout {
+                                        padding_left: 12px; padding_right: 12px; spacing: 8px;
+                                        alignment: start;
+                                        VerticalLayout {
+                                            alignment: center;
+                                            IconDisplay {
+                                                icon: root.curve_is_valid ? IconSet.Check : IconSet.ShieldAlert;
+                                                stroke: root.curve_is_valid ? Theme.success : Theme.error;
+                                                size: 15px;
+                                            }
+                                        }
+                                        Text {
+                                            text: root.curve_is_valid
+                                                ? "Curve configuration valid (" + root.fan_curve_points.length + " control points). Piecewise linear interpolation active."
+                                                : root.curve_validation_msg;
+                                            font_size: 11px;
+                                            font_weight: 600;
+                                            color: root.curve_is_valid ? Theme.success : Theme.error;
+                                            vertical_alignment: center;
+                                        }
+                                    }
+                                }
+
+                                // Precision Point Fine-Tuner Card
+                                Card {
+                                    background: Theme.bg_surface;
+                                    border_width: 1px;
+                                    border_color: Theme.border_color;
+                                    VerticalLayout {
+                                        padding: 14px; spacing: 14px;
+                                        HorizontalLayout {
+                                            alignment: space-between;
+                                            Text {
+                                                text: "Fine-tune point " + (root.selected_point_idx + 1);
+                                                font_size: 12px; font_weight: 700; color: Theme.accent_crimson;
+                                            }
+                                            Text {
+                                                text: "Drag node on canvas or adjust values below";
+                                                font_size: 10px; color: Theme.text_dim;
+                                            }
+                                        }
+
+                                        // Temperature Row
+                                        HorizontalLayout {
+                                            spacing: 12px;
+                                            Text { text: "Target Temperature:"; font_size: 11px; font_weight: 600; color: Theme.text_muted; width: 140px; vertical_alignment: center; }
+                                            VerticalLayout {
+                                                alignment: center;
+                                                IconButton { width: 34px; height: 26px; clicked => { root.update_selected_point_temp(root.selected_temp - 1.0); } Text { text: "-1"; font_size: 10px; font_weight: 700; color: Theme.text_main; vertical_alignment: center; } }
+                                            }
+                                            VerticalLayout {
+                                                alignment: center;
+                                                horizontal_stretch: 1;
+                                                min-width: 160px;
+                                                CyberSlider {
+                                                    horizontal_stretch: 1;
+                                                    min-width: 160px;
+                                                    minimum: 30.0;
+                                                    maximum: 100.0;
+                                                    value: root.selected_temp;
+                                                    changed(v) => { root.update_selected_point_temp(v); }
+                                                }
+                                            }
+                                            VerticalLayout {
+                                                alignment: center;
+                                                IconButton { width: 34px; height: 26px; clicked => { root.update_selected_point_temp(root.selected_temp + 1.0); } Text { text: "+1"; font_size: 10px; font_weight: 700; color: Theme.text_main; vertical_alignment: center; } }
+                                            }
+                                            VerticalLayout {
+                                                alignment: center;
+                                                HorizontalLayout {
+                                                    width: 96px; spacing: 4px;
+                                                    VerticalLayout {
+                                                        alignment: center;
+                                                        horizontal_stretch: 1;
+                                                        LineEdit {
+                                                            text <=> root.selected_temp_text;
+                                                            placeholder-text: "°C";
+                                                            accepted => { root.apply_selected_point_edits(root.selected_temp_text, root.selected_speed_text); }
+                                                        }
+                                                    }
+                                                    Text { text: "°C"; font_size: 11px; font_weight: 600; color: Theme.text_main; vertical_alignment: center; }
+                                                }
+                                            }
+                                        }
+
+                                        // Fan Speed Row
+                                        HorizontalLayout {
+                                            spacing: 12px;
+                                            Text { text: "Fan Speed:"; font_size: 11px; font_weight: 600; color: Theme.text_muted; width: 140px; vertical_alignment: center; }
+                                            VerticalLayout {
+                                                alignment: center;
+                                                IconButton { width: 34px; height: 26px; clicked => { root.update_selected_point_speed(root.selected_speed - 5.0); } Text { text: "-5"; font_size: 10px; font_weight: 700; color: Theme.text_main; vertical_alignment: center; } }
+                                            }
+                                            VerticalLayout {
+                                                alignment: center;
+                                                horizontal_stretch: 1;
+                                                min-width: 160px;
+                                                CyberSlider {
+                                                    horizontal_stretch: 1;
+                                                    min-width: 160px;
+                                                    minimum: 0.0;
+                                                    maximum: 100.0;
+                                                    value: root.selected_speed;
+                                                    changed(v) => { root.update_selected_point_speed(v); }
+                                                }
+                                            }
+                                            VerticalLayout {
+                                                alignment: center;
+                                                IconButton { width: 34px; height: 26px; clicked => { root.update_selected_point_speed(root.selected_speed + 5.0); } Text { text: "+5"; font_size: 10px; font_weight: 700; color: Theme.text_main; vertical_alignment: center; } }
+                                            }
+                                            VerticalLayout {
+                                                alignment: center;
+                                                HorizontalLayout {
+                                                    width: 96px; spacing: 4px;
+                                                    VerticalLayout {
+                                                        alignment: center;
+                                                        horizontal_stretch: 1;
+                                                        LineEdit {
+                                                            text <=> root.selected_speed_text;
+                                                            placeholder-text: "%";
+                                                            accepted => { root.apply_selected_point_edits(root.selected_temp_text, root.selected_speed_text); }
+                                                        }
+                                                    }
+                                                    Text { text: "%"; font_size: 11px; font_weight: 600; color: Theme.text_main; vertical_alignment: center; }
+                                                }
+                                            }
+                                        }
+
+                                        // Action buttons
+                                        HorizontalLayout {
+                                            spacing: 10px;
+                                            alignment: end;
+                                            VerticalLayout {
+                                                alignment: center;
+                                                IconButton {
+                                                    primary: true;
+                                                    width: 140px;
+                                                    height: 32px;
+                                                    clicked => { root.apply_selected_point_edits(root.selected_temp_text, root.selected_speed_text); }
+                                                    Text { text: "Apply Value Edits"; font_size: 11px; font_weight: 700; color: Theme.bg_deep; vertical_alignment: center; }
+                                                }
+                                            }
+                                            VerticalLayout {
+                                                alignment: center;
+                                                IconButton {
+                                                    primary: false;
+                                                    enabled: root.fan_curve_points.length > 2;
+                                                    width: 130px;
+                                                    height: 32px;
+                                                    clicked => {
+                                                        confirm_action_type = "delete_curve_point";
+                                                        confirm_target_name = "";
+                                                        confirm_point_idx = root.selected_point_idx;
+                                                        confirm_title = "Delete Control Point";
+                                                        confirm_message = "Remove Point " + (root.selected_point_idx + 1) + " (" + round(root.selected_temp) + "°C → " + round(root.selected_speed) + "%) from the active fan curve?";
+                                                        confirm_btn_text = "Delete Point";
+                                                        show_confirm_modal = true;
+                                                    }
+                                                    Text {
+                                                        text: "Delete Point";
+                                                        font_size: 11px;
+                                                        font_weight: 700;
+                                                        color: root.fan_curve_points.length > 2 ? Theme.error : Theme.text_dim;
+                                                        vertical_alignment: center;
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // Sensor Source Selection & Quick Presets Row
+                                HorizontalLayout {
+                                    spacing: 12px;
+                                    alignment: space-between;
+
+                                    HorizontalLayout {
+                                        spacing: 8px;
+                                        alignment: start;
+                                        Text { text: "Sensor Source:"; font_size: 11px; font_weight: 600; color: Theme.text_muted; vertical_alignment: center; }
+                                        VerticalLayout {
+                                            alignment: center;
+                                            TabBtn {
+                                                text: "CPU Package";
+                                                active: root.selected_sensor_source == "cpu_package";
+                                                clicked => { root.set_sensor_source("cpu_package"); }
+                                            }
+                                        }
+                                        VerticalLayout {
+                                            alignment: center;
+                                            TabBtn {
+                                                text: "GPU Core";
+                                                active: root.selected_sensor_source == "gpu_core";
+                                                clicked => { root.set_sensor_source("gpu_core"); }
+                                            }
+                                        }
+                                        VerticalLayout {
+                                            alignment: center;
+                                            TabBtn {
+                                                text: "Maximum";
+                                                active: root.selected_sensor_source == "max";
+                                                clicked => { root.set_sensor_source("max"); }
+                                            }
+                                        }
+                                    }
+
+                                    HorizontalLayout {
+                                        spacing: 6px;
+                                        alignment: end;
+                                        Text { text: "Presets:"; font_size: 11px; font_weight: 600; color: Theme.text_muted; vertical_alignment: center; }
+                                        VerticalLayout { alignment: center; TabBtn { text: "Quiet"; active: root.active_fan_curve_preset == "quiet"; clicked => { root.select_fan_preset("quiet"); } } }
+                                        VerticalLayout { alignment: center; TabBtn { text: "Balanced"; active: root.active_fan_curve_preset == "balanced"; clicked => { root.select_fan_preset("balanced"); } } }
+                                        VerticalLayout { alignment: center; TabBtn { text: "Aggressive"; active: root.active_fan_curve_preset == "aggressive"; clicked => { root.select_fan_preset("aggressive"); } } }
+                                        VerticalLayout { alignment: center; TabBtn { text: "100% Full"; active: root.active_fan_curve_preset == "max"; clicked => { root.select_fan_preset("max"); } } }
+                                    }
+                                }
+
+                                // Saved Curve Profile Management
+                                HorizontalLayout {
+                                    spacing: 12px;
+                                    alignment: space-between;
+
+                                    HorizontalLayout {
+                                        spacing: 8px;
+                                        Text { text: "Save Curve Preset:"; font_size: 11px; font_weight: 600; color: Theme.text_muted; vertical_alignment: center; }
+                                        VerticalLayout {
+                                            alignment: center;
+                                            LineEdit { width: 160px; text <=> root.new_saved_curve_name; placeholder-text: "Curve Name"; }
+                                        }
+                                        VerticalLayout {
+                                            alignment: center;
+                                            IconButton {
+                                                width: 100px;
+                                                height: 30px;
+                                                clicked => { root.save_named_curve(root.new_saved_curve_name); }
+                                                Text { text: "Save Curve"; font_size: 11px; font_weight: 600; color: Theme.text_main; vertical_alignment: center; }
+                                            }
+                                        }
+                                    }
+
+                                    HorizontalLayout {
+                                        spacing: 6px; alignment: end;
+                                        Text { text: "Saved Curves:"; font_size: 11px; font_weight: 600; color: Theme.text_muted; vertical_alignment: center; }
+                                        if root.saved_curve_names.length == 0 : Text { text: "None"; font_size: 11px; color: Theme.text_dim; vertical_alignment: center; }
+                                        for name in root.saved_curve_names : VerticalLayout {
+                                            alignment: center;
+                                            TabBtn {
+                                                text: name;
+                                                active: root.active_fan_curve_preset == name.to-lowercase();
+                                                clicked => { root.load_named_curve(name); }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // Apply & Reset Action Row
+                                HorizontalLayout {
+                                    spacing: 12px;
+                                    IconButton {
+                                        primary: true;
+                                        enabled: root.curve_is_valid;
+                                        horizontal_stretch: 2;
+                                        height: 40px;
+                                        clicked => {
+                                            root.apply_fan_curve(selected_fan_index, root.selected_sensor_source);
+                                        }
+                                        VerticalLayout {
+                                            alignment: center;
+                                            HorizontalLayout {
+                                                alignment: center;
+                                                Text {
+                                                    text: "Apply Curve to " + (selected_fan_index == 1 ? "CPU Fan (Fan 1)" : "GPU Fan (Fan 2)");
+                                                    font_size: 12px;
+                                                    font_weight: 700;
+                                                    color: root.curve_is_valid ? Theme.bg_deep : Theme.text_dim;
+                                                    vertical_alignment: center;
+                                                }
+                                            }
+                                        }
+                                    }
+                                    IconButton {
+                                        primary: false;
+                                        horizontal_stretch: 1;
+                                        height: 40px;
+                                        clicked => {
+                                            root.set_fan_auto(selected_fan_index);
+                                        }
+                                        VerticalLayout {
+                                            alignment: center;
+                                            HorizontalLayout {
+                                                alignment: center;
+                                                Text {
+                                                    text: "Restore Firmware Auto";
+                                                    font_size: 12px;
+                                                    font_weight: 600;
+                                                    color: Theme.text_main;
+                                                    vertical_alignment: center;
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // MANUAL FAN SPEED & HARDWARE OVERRIDE
+                        HubCard {
+                            title: "Manual Fan Speed Override";
+                            VerticalLayout {
+                                spacing: 14px;
+                                Text {
+                                    text: supports_fan_control
+                                        ? "Direct hardware PWM and platform cooling fan speed override."
+                                        : "Hardware fan speed control not detected on this system.";
+                                    color: Theme.text_muted;
+                                    font_size: 11px;
+                                }
+
+                                if supports_fan_control : VerticalLayout {
+                                    spacing: 12px;
+                                    HorizontalLayout {
+                                        spacing: 10px;
+                                        VerticalLayout {
+                                            alignment: center;
+                                            TabBtn {
+                                                text: "CPU Fan (Fan 1)";
+                                                active: selected_fan_index == 1;
+                                                clicked => { selected_fan_index = 1; }
+                                            }
+                                        }
+                                        VerticalLayout {
+                                            alignment: center;
+                                            TabBtn {
+                                                text: "GPU Fan (Fan 2)";
+                                                active: selected_fan_index == 2;
+                                                clicked => { selected_fan_index = 2; }
+                                            }
+                                        }
+                                    }
+
+                                    HorizontalLayout {
+                                        spacing: 16px;
+                                        VerticalLayout {
+                                            alignment: center;
+                                            horizontal_stretch: 1;
+                                            CyberSlider {
+                                                minimum: 0;
+                                                maximum: 100;
+                                                value <=> root.manual_fan_speed_val;
+                                                horizontal_stretch: 1;
+                                            }
+                                        }
+                                        Text {
+                                            text: "\{round(manual_fan_speed_val)}%";
+                                            color: Theme.accent_red;
+                                            font_size: 14px;
+                                            font_weight: 800;
+                                            width: 48px;
+                                            vertical_alignment: center;
+                                        }
+                                        VerticalLayout {
+                                            alignment: center;
+                                            IconButton {
+                                                primary: true;
+                                                width: 90px;
+                                                clicked => { root.set_fan_speed(selected_fan_index, round(root.manual_fan_speed_val)) }
+                                                HorizontalLayout {
+                                                    spacing: 6px; alignment: center;
+                                                    VerticalLayout { alignment: center; IconDisplay { icon: IconSet.Save; size: 14px; stroke: Theme.bg_deep; } }
+                                                    Text { text: "Apply"; color: Theme.bg_deep; font_size: 11px; font_weight: 700; vertical_alignment: center; }
+                                                }
+                                            }
+                                        }
+                                        VerticalLayout {
+                                            alignment: center;
+                                            IconButton {
+                                                width: 100px;
+                                                clicked => { root.set_fan_auto(selected_fan_index) }
+                                                Text { text: "Reset Auto"; color: Theme.text_main; font_size: 11px; font_weight: 600; vertical_alignment: center; }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // ==========================================================
+                // PAGE 3: MANUAL TUNE (Hardware Limit Overrides)
+                // ==========================================================
+                if active_side == 3 : ScrollView {
+                    vertical_stretch: 1;
+                    VerticalLayout {
+                        spacing: 16px;
+                        padding_bottom: 24px;
+
+                        // Context Banner
+                        Rectangle {
+                            background: Theme.bg_surface;
+                            border_width: 1px;
+                            border_color: active_profile == "manual" ? Theme.warning : Theme.border_color;
+                            border_radius: Theme.radius;
+                            height: 48px;
+                            HorizontalLayout {
+                                padding_left: 16px; padding_right: 16px; spacing: 12px; alignment: space-between;
+                                HorizontalLayout {
+                                    spacing: 8px;
+                                    VerticalLayout { alignment: center; IconDisplay { icon: IconSet.Sliders; stroke: active_profile == "manual" ? Theme.warning : Theme.accent_red; size: 16px; } }
+                                    Text {
+                                        text: active_profile == "manual" ? "Active Mode: Manual Hardware Override" : "Active Base Profile: " + active_profile;
+                                        color: active_profile == "manual" ? Theme.warning : Theme.text_main;
+                                        font_size: 12px;
+                                        font_weight: 700;
+                                        vertical_alignment: center;
+                                    }
+                                }
+                                Text {
+                                    text: "Directly adjust hardware clock and power limit boundaries";
+                                    color: Theme.text_muted;
+                                    font_size: 11px;
+                                    vertical_alignment: center;
+                                }
+                            }
+                        }
+
+                        // 1. CPU Frequency & EPP
+                        HubCard {
+                            title: "CPU Frequency & Energy Preference";
+                            VerticalBox {
+                                spacing: 14px;
+                                HorizontalBox {
+                                    alignment: space-between;
+                                    Text { text: "Maximum Core Frequency (MHz)"; color: Theme.text_muted; font_size: 12px; }
+                                    Text { text: "\{round(manual_cpu_val)} MHz"; color: Theme.accent_red; font_size: 14px; font_weight: 800; }
+                                }
+                                HorizontalBox {
+                                    spacing: 16px;
+                                    CyberSlider {
+                                        minimum: 800;
+                                        maximum: 5000;
+                                        value <=> root.manual_cpu_val;
+                                        horizontal_stretch: 1;
+                                    }
+                                    IconButton {
+                                        primary: true;
+                                        width: 90px;
+                                        clicked => { root.set_cpu_max(round(root.manual_cpu_val)) }
+                                        HorizontalBox {
+                                            spacing: 6px; alignment: center;
+                                            VerticalLayout { alignment: center; IconDisplay { icon: IconSet.Save; size: 14px; stroke: Theme.bg_deep; } }
+                                            Text { text: "Apply"; color: Theme.bg_deep; font_size: 11px; font_weight: 700; vertical_alignment: center; }
+                                        }
+                                    }
+                                }
+
+                                if supports_cpu_epp : HorizontalBox {
+                                    spacing: 8px;
+                                    Text { text: "Energy Performance Preference:"; color: Theme.text_muted; font_size: 11px; font_weight: 600; vertical_alignment: center; }
+                                    TabBtn { text: "Power"; active: cpu_epp == "power"; clicked => { root.set_cpu_epp("power") } }
+                                    TabBtn { text: "Balanced Power"; active: cpu_epp == "balance_power"; clicked => { root.set_cpu_epp("balance_power") } }
+                                    TabBtn { text: "Balanced Perf"; active: cpu_epp == "balance_performance"; clicked => { root.set_cpu_epp("balance_performance") } }
+                                    TabBtn { text: "Performance"; active: cpu_epp == "performance"; clicked => { root.set_cpu_epp("performance") } }
+                                }
+                            }
+                        }
+
+                        // 2. RAPL Package Power Envelopes
+                        if supports_cpu_power_limits : HubCard {
+                            title: "CPU RAPL Power Envelopes";
+                            VerticalBox {
+                                spacing: 14px;
+                                HorizontalBox {
+                                    alignment: space-between;
+                                    Text { text: "PL1 Sustained: \{round(manual_pl1_val)} W  |  PL2 Burst: \{round(manual_pl2_val)} W"; color: Theme.text_main; font_size: 12px; font_weight: 700; }
+                                    IconButton {
+                                        primary: true;
+                                        width: 90px;
+                                        clicked => { root.set_cpu_power_limits(round(root.manual_pl1_val), round(root.manual_pl2_val)) }
+                                        HorizontalBox {
+                                            spacing: 6px; alignment: center;
+                                            VerticalLayout { alignment: center; IconDisplay { icon: IconSet.Save; size: 14px; stroke: Theme.bg_deep; } }
+                                            Text { text: "Apply"; color: Theme.bg_deep; font_size: 11px; font_weight: 700; vertical_alignment: center; }
+                                        }
+                                    }
+                                }
+                                HorizontalBox {
+                                    spacing: 16px;
+                                    Text { text: "PL1 Sustained"; color: Theme.text_muted; font_size: 11px; width: 110px; vertical_alignment: center; }
+                                    CyberSlider {
+                                        minimum: 15;
+                                        maximum: 140;
+                                        value <=> root.manual_pl1_val;
+                                        horizontal_stretch: 1;
+                                    }
+                                }
+                                HorizontalBox {
+                                    spacing: 16px;
+                                    Text { text: "PL2 Burst"; color: Theme.text_muted; font_size: 11px; width: 110px; vertical_alignment: center; }
+                                    CyberSlider {
+                                        minimum: 15;
+                                        maximum: 160;
+                                        value <=> root.manual_pl2_val;
+                                        horizontal_stretch: 1;
+                                    }
+                                }
+                            }
+                        }
+
+                        // 3. Discrete GPU Clocks & Power Limit
+                        HubCard {
+                            title: "GPU Clocks & Power Limits";
+                            VerticalBox {
+                                spacing: 14px;
+
+                                if supports_gpu_clock : HorizontalBox {
+                                    alignment: space-between;
+                                    Text { text: "Locked Graphics Core Clock (MHz)"; color: Theme.text_muted; font_size: 12px; }
+                                    Text { text: "\{round(manual_gpu_val)} MHz"; color: Theme.accent_red; font_size: 14px; font_weight: 800; }
+                                }
+                                if supports_gpu_clock : HorizontalBox {
+                                    spacing: 16px;
+                                    CyberSlider {
+                                        minimum: 200;
+                                        maximum: 2600;
+                                        value <=> root.manual_gpu_val;
+                                        horizontal_stretch: 1;
+                                    }
+                                    IconButton {
+                                        primary: true;
+                                        width: 90px;
+                                        clicked => { root.set_gpu_clock(round(root.manual_gpu_val), round(root.manual_gpu_val)) }
+                                        HorizontalBox {
+                                            spacing: 6px; alignment: center;
+                                            VerticalLayout { alignment: center; IconDisplay { icon: IconSet.Save; size: 14px; stroke: Theme.bg_deep; } }
+                                            Text { text: "Lock"; color: Theme.bg_deep; font_size: 11px; font_weight: 700; vertical_alignment: center; }
+                                        }
+                                    }
+                                    IconButton {
+                                        width: 90px;
+                                        clicked => { root.set_gpu_clock(0, 0) }
+                                        Text { text: "Reset"; color: Theme.text_main; font_size: 11px; font_weight: 600; vertical_alignment: center; }
+                                    }
+                                }
+
+                                if supports_gpu_power_limit : HorizontalBox {
+                                    alignment: space-between;
+                                    Text { text: "TGP Power Limit (Watts)"; color: Theme.text_muted; font_size: 12px; }
+                                    Text { text: "\{round(manual_gpu_power_val)} W"; color: Theme.accent_crimson; font_size: 14px; font_weight: 800; }
+                                }
+                                if supports_gpu_power_limit : HorizontalBox {
+                                    spacing: 16px;
+                                    CyberSlider {
+                                        minimum: 25;
+                                        maximum: 175;
+                                        value <=> root.manual_gpu_power_val;
+                                        horizontal_stretch: 1;
+                                    }
+                                    IconButton {
+                                        primary: true;
+                                        width: 90px;
+                                        clicked => { root.set_gpu_power_limit(round(root.manual_gpu_power_val)) }
+                                        HorizontalBox {
+                                            spacing: 6px; alignment: center;
+                                            VerticalLayout { alignment: center; IconDisplay { icon: IconSet.Save; size: 14px; stroke: Theme.bg_deep; } }
+                                            Text { text: "Apply"; color: Theme.bg_deep; font_size: 11px; font_weight: 700; vertical_alignment: center; }
+                                        }
+                                    }
+                                }
+
+                                if !supports_gpu_clock && !supports_gpu_power_limit : Text {
+                                    text: "Discrete GPU hardware tuning (NVML/sysfs) not supported on this device.";
+                                    color: Theme.text_muted;
+                                    font_size: 11px;
+                                }
+                            }
+                        }
+
+                        // 4. Efficiency Cores Toggle
+                        if supports_e_cores : HubCard {
+                            title: "CPU Efficiency Cores";
+                            HorizontalBox {
+                                padding: 14px;
+                                alignment: space-between;
+                                VerticalBox {
+                                    spacing: 2px;
+                                    Text { text: "Intel E-cores Dynamic Topology"; color: Theme.text_main; font_size: 13px; font_weight: 700; }
+                                    Text { text: "Enable or disable low-power efficiency cores dynamically"; color: Theme.text_muted; font_size: 11px; }
+                                }
+                                ThemedToggle {
+                                    checked: e_cores_enabled;
+                                    toggled(state) => { root.toggle_e_cores(state) }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // ==========================================================
+                // PAGE 4: BATTERY & POWER (Conservation & Power Flow)
+                // ==========================================================
+                if active_side == 4 : ScrollView {
+                    vertical_stretch: 1;
+                    VerticalLayout {
+                        spacing: 16px;
+                        padding_bottom: 24px;
+
+                        // Power Status & Real-time Metrics
+                        HubCard {
+                            title: "Battery Health & Real-time Metrics";
+                            VerticalBox {
+                                spacing: 16px;
+                                HorizontalBox {
+                                    spacing: 20px;
+                                    MiniStat {
+                                        label: "Charge Capacity";
+                                        value: "\{battery_capacity}%";
+                                        progress: battery_capacity / 100.0;
+                                        bar_color: battery_capacity > 20 ? Theme.success : Theme.accent_red;
+                                        horizontal_stretch: 1;
+                                        IconDisplay { icon: IconSet.Battery; stroke: Theme.accent_red; size: 14px; }
+                                    }
+                                    MiniStat {
+                                        label: "Battery Health";
+                                        value: "\{round(battery_health)}%";
+                                        progress: battery_health / 100.0;
+                                        bar_color: Theme.accent_red;
+                                        horizontal_stretch: 1;
+                                        IconDisplay { icon: IconSet.ShieldCheck; stroke: Theme.accent_red; size: 14px; }
+                                    }
+                                    MiniStat {
+                                        label: ac_connected ? "Charge Rate" : "Discharge Rate";
+                                        value: "\{round(battery_power_w * 10) / 10.0} W";
+                                        progress: battery_power_w / 60.0;
+                                        bar_color: Theme.warning;
+                                        horizontal_stretch: 1;
+                                        IconDisplay { icon: IconSet.Zap; stroke: Theme.warning; size: 14px; }
+                                    }
+                                }
+
+                                HorizontalBox {
+                                    alignment: space_between;
+                                    Text { text: "Power Source: " + (ac_connected ? "Mains AC Connected" : "Running on Battery"); color: Theme.text_main; font_size: 12px; font_weight: 600; }
+                                    Text { text: "Cumulative Cycle Count: " + battery_cycle_count + " cycles"; color: Theme.text_muted; font_size: 12px; }
+                                }
+                            }
+                        }
+
+                        // Battery Charge Ceiling Threshold Slider
+                        HubCard {
+                            title: "Battery Charge Conservation";
+                            VerticalBox {
+                                spacing: 14px;
+                                HorizontalBox {
+                                    alignment: space-between;
+                                    VerticalBox {
+                                        Text { text: "Hardware Charge Stop Ceiling (%)"; color: Theme.text_main; font_weight: 700; font_size: 13px; }
+                                        Text {
+                                            text: supports_charge_control
+                                                ? "Enforce charging limit to protect chemistry from degradation when docked on AC power."
+                                                : "Hardware battery charge ceiling threshold is not supported by your laptop ACPI firmware.";
+                                            color: Theme.text_muted;
+                                            font_size: 11px;
+                                        }
+                                    }
+                                    if supports_charge_control : Text {
+                                        text: "\{round(manual_battery_val)}%";
+                                        color: Theme.accent_red;
+                                        font_size: 14px;
+                                        font_weight: 800;
+                                    }
+                                }
+
+                                if supports_charge_control : HorizontalBox {
+                                    spacing: 8px;
+                                    TabBtn {
+                                        text: "60% Conservation";
+                                        active: round(manual_battery_val) == 60;
+                                        clicked => {
+                                            manual_battery_val = 60;
+                                            root.set_battery_threshold(60);
+                                        }
+                                    }
+                                    TabBtn {
+                                        text: "80% Balanced";
+                                        active: round(manual_battery_val) == 80;
+                                        clicked => {
+                                            manual_battery_val = 80;
+                                            root.set_battery_threshold(80);
+                                        }
+                                    }
+                                    TabBtn {
+                                        text: "100% Full Capacity";
+                                        active: round(manual_battery_val) == 100;
+                                        clicked => {
+                                            manual_battery_val = 100;
+                                            root.set_battery_threshold(100);
+                                        }
+                                    }
+                                }
+
+                                if supports_charge_control : HorizontalBox {
+                                    spacing: 16px;
+                                    CyberSlider {
+                                        minimum: 50;
+                                        maximum: 100;
+                                        value <=> root.manual_battery_val;
+                                        horizontal_stretch: 1;
+                                    }
+                                    IconButton {
+                                        primary: true;
+                                        width: 90px;
+                                        clicked => { root.set_battery_threshold(round(root.manual_battery_val)) }
+                                        HorizontalBox {
+                                            spacing: 6px; alignment: center;
+                                            VerticalLayout { alignment: center; IconDisplay { icon: IconSet.Save; size: 14px; stroke: Theme.bg_deep; } }
+                                            Text { text: "Save"; color: Theme.bg_deep; font_size: 11px; font_weight: 700; vertical_alignment: center; }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // ==========================================================
+                // PAGE 5: DIAGNOSTICS & SYSTEM SPECS
+                // ==========================================================
+                if active_side == 5 : ScrollView {
+                    vertical_stretch: 1;
+                    VerticalLayout {
+                        spacing: 16px;
+                        padding_bottom: 24px;
+                        alignment: start;
+
+                        // Service Conflict Doctor & Actions
+                        HubCard {
+                            title: "Service Conflict Doctor & Actions";
+                            VerticalLayout {
+                                spacing: 12px;
+                                HorizontalLayout {
+                                    spacing: 14px;
+                                    alignment: space-between;
+                                    HorizontalLayout {
+                                        spacing: 10px;
+                                        horizontal_stretch: 1;
+                                        VerticalLayout {
+                                            alignment: center;
+                                            IconDisplay {
+                                                icon: has_service_conflicts ? IconSet.ShieldAlert : (diagnostics_loaded ? IconSet.ShieldCheck : IconSet.Search);
+                                                stroke: has_service_conflicts ? Theme.warning : (diagnostics_loaded ? Theme.success : Theme.accent_red);
+                                                size: 18px;
+                                            }
+                                        }
+                                        Text {
+                                            text: conflict_status;
+                                            color: Theme.text_main;
+                                            font_weight: 600;
+                                            font_size: 12px;
+                                            wrap: word-wrap;
+                                            vertical_alignment: center;
+                                            horizontal_stretch: 1;
+                                        }
+                                    }
+                                    VerticalLayout {
+                                        alignment: center;
+                                        HorizontalLayout {
+                                            spacing: 10px;
+                                            IconButton {
+                                                primary: true;
+                                                width: 165px;
+                                                enabled: !diagnostics_loading;
+                                                clicked => { root.run_diagnostics(); }
+                                                HorizontalLayout {
+                                                    spacing: 8px;
+                                                    alignment: center;
+                                                    VerticalLayout {
+                                                        alignment: center;
+                                                        IconDisplay { icon: IconSet.Search; size: 14px; stroke: Theme.bg_deep; }
+                                                    }
+                                                    Text {
+                                                        text: diagnostics_loading ? "Scanning..." : (diagnostics_loaded ? "Refresh Info" : "Fetch System Info");
+                                                        color: Theme.bg_deep;
+                                                        font_size: 11px;
+                                                        font_weight: 700;
+                                                        vertical_alignment: center;
+                                                    }
+                                                }
+                                            }
+                                            IconButton {
+                                                width: 145px;
+                                                enabled: diagnostics_loaded && sys_raw_info != "";
+                                                clicked => { root.copy_diagnostics(root.sys_raw_info); }
+                                                HorizontalLayout {
+                                                    spacing: 8px;
+                                                    alignment: center;
+                                                    VerticalLayout {
+                                                        alignment: center;
+                                                        IconDisplay { icon: IconSet.Copy; size: 14px; stroke: Theme.text_main; }
+                                                    }
+                                                    Text {
+                                                        text: "Copy Report";
+                                                        color: Theme.text_main;
+                                                        font_size: 11px;
+                                                        font_weight: 700;
+                                                        vertical_alignment: center;
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Hardware Detection Summary
+                        HubCard {
+                            title: "Hardware Specifications";
+                            VerticalLayout {
+                                spacing: 12px;
+
+                                // Row 1: CPU & GPU
+                                HorizontalLayout {
+                                    spacing: 12px;
+                                    Card {
+                                        horizontal_stretch: 1;
+                                        height: 58px;
+                                        HorizontalLayout {
+                                            padding_left: 14px;
+                                            padding_right: 14px;
+                                            spacing: 12px;
+                                            VerticalLayout {
+                                                alignment: center;
+                                                IconDisplay { icon: IconSet.Cpu; size: 16px; stroke: Theme.accent_red; }
+                                            }
+                                            VerticalLayout {
+                                                alignment: center;
+                                                spacing: 3px;
+                                                horizontal_stretch: 1;
+                                                Text { text: "CPU Model"; color: Theme.text_muted; font_size: 11px; font_weight: 600; }
+                                                Text {
+                                                    text: sys_cpu != "" ? sys_cpu : cpu_name;
+                                                    color: Theme.text_main;
+                                                    font_size: 12px;
+                                                    font_weight: 600;
+                                                    overflow: elide;
+                                                }
+                                            }
+                                        }
+                                    }
+                                    Card {
+                                        horizontal_stretch: 1;
+                                        height: 58px;
+                                        HorizontalLayout {
+                                            padding_left: 14px;
+                                            padding_right: 14px;
+                                            spacing: 12px;
+                                            VerticalLayout {
+                                                alignment: center;
+                                                IconDisplay { icon: IconSet.Monitor; size: 16px; stroke: Theme.accent_red; }
+                                            }
+                                            VerticalLayout {
+                                                alignment: center;
+                                                spacing: 3px;
+                                                horizontal_stretch: 1;
+                                                Text { text: "GPU Devices"; color: Theme.text_muted; font_size: 11px; font_weight: 600; }
+                                                Text {
+                                                    text: sys_gpu != "" ? sys_gpu : gpu_name;
+                                                    color: Theme.text_main;
+                                                    font_size: 12px;
+                                                    font_weight: 600;
+                                                    overflow: elide;
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // Row 2: Memory & Machine Model
+                                HorizontalLayout {
+                                    spacing: 12px;
+                                    Card {
+                                        horizontal_stretch: 1;
+                                        height: 58px;
+                                        HorizontalLayout {
+                                            padding_left: 14px;
+                                            padding_right: 14px;
+                                            spacing: 12px;
+                                            VerticalLayout {
+                                                alignment: center;
+                                                IconDisplay { icon: IconSet.MemoryStick; size: 16px; stroke: Theme.accent_red; }
+                                            }
+                                            VerticalLayout {
+                                                alignment: center;
+                                                spacing: 3px;
+                                                horizontal_stretch: 1;
+                                                Text { text: "System Memory"; color: Theme.text_muted; font_size: 11px; font_weight: 600; }
+                                                Text {
+                                                    text: sys_ram != "" ? sys_ram : "\{round(ram_total * 10) / 10.0} GB Installed";
+                                                    color: Theme.text_main;
+                                                    font_size: 12px;
+                                                    font_weight: 600;
+                                                    overflow: elide;
+                                                }
+                                            }
+                                        }
+                                    }
+                                    Card {
+                                        horizontal_stretch: 1;
+                                        height: 58px;
+                                        HorizontalLayout {
+                                            padding_left: 14px;
+                                            padding_right: 14px;
+                                            spacing: 12px;
+                                            VerticalLayout {
+                                                alignment: center;
+                                                IconDisplay { icon: IconSet.Laptop; size: 16px; stroke: Theme.accent_red; }
+                                            }
+                                            VerticalLayout {
+                                                alignment: center;
+                                                spacing: 3px;
+                                                horizontal_stretch: 1;
+                                                Text { text: "Machine Model"; color: Theme.text_muted; font_size: 11px; font_weight: 600; }
+                                                Text {
+                                                    text: sys_model != "" ? sys_model : "Click Fetch System Info";
+                                                    color: sys_model != "" ? Theme.text_main : Theme.text_muted;
+                                                    font_size: 12px;
+                                                    font_weight: 600;
+                                                    overflow: elide;
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // Row 3: Kernel & Distro/Desktop
+                                HorizontalLayout {
+                                    spacing: 12px;
+                                    Card {
+                                        horizontal_stretch: 1;
+                                        height: 58px;
+                                        HorizontalLayout {
+                                            padding_left: 14px;
+                                            padding_right: 14px;
+                                            spacing: 12px;
+                                            VerticalLayout {
+                                                alignment: center;
+                                                IconDisplay { icon: IconSet.Activity; size: 16px; stroke: Theme.accent_red; }
+                                            }
+                                            VerticalLayout {
+                                                alignment: center;
+                                                spacing: 3px;
+                                                horizontal_stretch: 1;
+                                                Text { text: "Linux Kernel"; color: Theme.text_muted; font_size: 11px; font_weight: 600; }
+                                                Text {
+                                                    text: sys_kernel != "" ? sys_kernel : kernel;
+                                                    color: Theme.text_main;
+                                                    font_size: 12px;
+                                                    font_weight: 600;
+                                                    overflow: elide;
+                                                }
+                                            }
+                                        }
+                                    }
+                                    Card {
+                                        horizontal_stretch: 1;
+                                        height: 58px;
+                                        HorizontalLayout {
+                                            padding_left: 14px;
+                                            padding_right: 14px;
+                                            spacing: 12px;
+                                            VerticalLayout {
+                                                alignment: center;
+                                                IconDisplay { icon: IconSet.Info; size: 16px; stroke: Theme.accent_red; }
+                                            }
+                                            VerticalLayout {
+                                                alignment: center;
+                                                spacing: 3px;
+                                                horizontal_stretch: 1;
+                                                Text { text: "Distro / Desktop"; color: Theme.text_muted; font_size: 11px; font_weight: 600; }
+                                                Text {
+                                                    text: sys_distro != "" ? (sys_distro + (sys_desktop != "" ? " • " + sys_desktop : "")) : "Click Fetch System Info";
+                                                    color: sys_distro != "" ? Theme.text_main : Theme.text_muted;
+                                                    font_size: 12px;
+                                                    font_weight: 600;
+                                                    overflow: elide;
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // Full-width Daemon Socket row
+                                Card {
+                                    height: 58px;
+                                    HorizontalLayout {
+                                        padding_left: 14px;
+                                        padding_right: 14px;
+                                        spacing: 12px;
+                                        VerticalLayout {
+                                            alignment: center;
+                                            IconDisplay {
+                                                icon: is_connected ? IconSet.ShieldCheck : IconSet.ShieldAlert;
+                                                size: 16px;
+                                                stroke: is_connected ? Theme.success : Theme.error;
+                                            }
+                                        }
+                                        VerticalLayout {
+                                            alignment: center;
+                                            spacing: 3px;
+                                            horizontal_stretch: 1;
+                                            Text { text: "Daemon Socket"; color: Theme.text_muted; font_size: 11px; font_weight: 600; }
+                                            Text {
+                                                text: "/run/capeit/capeit.sock";
+                                                color: is_connected ? Theme.success : Theme.error;
+                                                font_size: 12px;
+                                                font_weight: 600;
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Full Raw inxi Output
+                        HubCard {
+                            title: "Technical Inxi Report";
+                            VerticalLayout {
+                                if !diagnostics_loaded : Rectangle {
+                                    height: 84px;
+                                    background: Theme.bg_input;
+                                    border_width: 1px;
+                                    border_color: Theme.border_color;
+                                    border_radius: Theme.radius;
+                                    Text {
+                                        text: "Click 'Fetch System Info' above to generate the full inxi -Fxz report.";
+                                        color: Theme.text_muted;
+                                        font_size: 12px;
+                                        horizontal_alignment: center;
+                                        vertical_alignment: center;
+                                    }
+                                }
+                                if diagnostics_loaded : Rectangle {
+                                    height: 280px;
+                                    background: Theme.bg_input;
+                                    border_width: 1px;
+                                    border_color: Theme.border_color;
+                                    border_radius: Theme.radius;
+                                    ScrollView {
+                                        VerticalLayout {
+                                            padding: 12px;
+                                            alignment: start;
+                                            Text {
+                                                text: root.sys_raw_info;
+                                                color: Theme.text_main;
+                                                font_size: 11px;
+                                                wrap: word-wrap;
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // ==========================================================
+                // PAGE 6: ABOUT
+                // ==========================================================
+                if active_side == 6 : ScrollView {
+                    vertical_stretch: 1;
+                    VerticalLayout {
+                        spacing: 16px;
+                        padding_bottom: 24px;
+                        alignment: start;
+
+                        // Hero Card
+                        Card {
+                            HorizontalLayout {
+                                padding: 20px;
+                                spacing: 18px;
+                                alignment: space-between;
+                                HorizontalLayout {
+                                    spacing: 16px;
+                                    alignment: start;
+                                    Rectangle {
+                                        width: 72px;
+                                        height: 72px;
+                                        background: Theme.bg_elevated;
+                                        border_width: 1px;
+                                        border_color: Theme.accent_border;
+                                        border_radius: Theme.radius;
+                                        HorizontalLayout {
+                                            alignment: center;
+                                            VerticalLayout {
+                                                alignment: center;
+                                                Image {
+                                                    source: @image-url("logo.svg");
+                                                    width: 48px;
+                                                    height: 48px;
+                                                }
+                                            }
+                                        }
+                                    }
+                                    VerticalLayout {
+                                        alignment: center;
+                                        spacing: 6px;
+                                        HorizontalLayout {
+                                            spacing: 10px;
+                                            alignment: start;
+                                            Text {
+                                                text: "CapeIt";
+                                                font_size: 22px;
+                                                font_weight: 800;
+                                                color: Theme.text_main;
+                                                vertical_alignment: center;
+                                            }
+                                            VerticalLayout {
+                                                alignment: center;
+                                                Badge {
+                                                    text: "v1.0.0";
+                                                    badge_color: Theme.accent_border;
+                                                    badge_bg: Theme.accent_glow;
+                                                    text_color: Theme.accent_red;
+                                                }
+                                            }
+                                        }
+                                        Text {
+                                            text: "Modern Linux hardware, power & thermal management suite";
+                                            color: Theme.text_muted;
+                                            font_size: 12px;
+                                        }
+                                    }
+                                }
+                                VerticalLayout {
+                                    alignment: center;
+                                    IconButton {
+                                        primary: true;
+                                        width: 175px;
+                                        clicked => { root.open_link("https://github.com/rmia46/capeit") }
+                                        HorizontalLayout {
+                                            spacing: 8px;
+                                            alignment: center;
+                                            VerticalLayout {
+                                                alignment: center;
+                                                IconDisplay { icon: IconSet.Info; size: 14px; stroke: Theme.bg_deep; }
+                                            }
+                                            Text {
+                                                text: "GitHub Repository";
+                                                color: Theme.bg_deep;
+                                                font_size: 11px;
+                                                font_weight: 700;
+                                                vertical_alignment: center;
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // 4-Tile Metadata Row
+                        HorizontalLayout {
+                            spacing: 14px;
+                            Card {
+                                horizontal_stretch: 1;
+                                height: 74px;
+                                VerticalLayout {
+                                    padding_left: 16px;
+                                    padding_right: 16px;
+                                    alignment: center;
+                                    spacing: 4px;
+                                    Text { text: "Version"; color: Theme.text_muted; font_size: 11px; font_weight: 600; }
+                                    Text { text: "1.0.0"; color: Theme.text_main; font_size: 15px; font_weight: 700; }
+                                }
+                            }
+                            Card {
+                                horizontal_stretch: 1;
+                                height: 74px;
+                                VerticalLayout {
+                                    padding_left: 16px;
+                                    padding_right: 16px;
+                                    alignment: center;
+                                    spacing: 4px;
+                                    Text { text: "Author"; color: Theme.text_muted; font_size: 11px; font_weight: 600; }
+                                    Text { text: "Roman Mia"; color: Theme.text_main; font_size: 15px; font_weight: 700; }
+                                }
+                            }
+                            Card {
+                                horizontal_stretch: 1;
+                                height: 74px;
+                                VerticalLayout {
+                                    padding_left: 16px;
+                                    padding_right: 16px;
+                                    alignment: center;
+                                    spacing: 4px;
+                                    Text { text: "License"; color: Theme.text_muted; font_size: 11px; font_weight: 600; }
+                                    Text { text: "MIT / Apache-2.0"; color: Theme.text_main; font_size: 15px; font_weight: 700; }
+                                }
+                            }
+                            Card {
+                                horizontal_stretch: 1;
+                                height: 74px;
+                                VerticalLayout {
+                                    padding_left: 16px;
+                                    padding_right: 16px;
+                                    alignment: center;
+                                    spacing: 4px;
+                                    Text { text: "Stack"; color: Theme.text_muted; font_size: 11px; font_weight: 600; }
+                                    Text { text: "Rust + Slint Native UI"; color: Theme.text_main; font_size: 15px; font_weight: 700; }
+                                }
+                            }
+                        }
+
+                        // Architecture Overview
+                        HubCard {
+                            title: "System Architecture";
+                            HorizontalLayout {
+                                spacing: 12px;
+                                Card {
+                                    horizontal_stretch: 1;
+                                    height: 76px;
+                                    VerticalLayout {
+                                        padding_left: 14px;
+                                        padding_right: 14px;
+                                        alignment: center;
+                                        spacing: 4px;
+                                        Text { text: "capeitd"; color: Theme.accent_red; font_size: 13px; font_weight: 700; }
+                                        Text {
+                                            text: "Root systemd daemon over Unix Domain Socket (/run/capeit/capeit.sock)";
+                                            color: Theme.text_muted;
+                                            font_size: 11px;
+                                            wrap: word-wrap;
+                                        }
+                                    }
+                                }
+                                Card {
+                                    horizontal_stretch: 1;
+                                    height: 76px;
+                                    VerticalLayout {
+                                        padding_left: 14px;
+                                        padding_right: 14px;
+                                        alignment: center;
+                                        spacing: 4px;
+                                        Text { text: "capeit-hw"; color: Theme.accent_red; font_size: 13px; font_weight: 700; }
+                                        Text {
+                                            text: "Native sysfs, RAPL, NVML & ACPI platform_profile providers";
+                                            color: Theme.text_muted;
+                                            font_size: 11px;
+                                            wrap: word-wrap;
+                                        }
+                                    }
+                                }
+                                Card {
+                                    horizontal_stretch: 1;
+                                    height: 76px;
+                                    VerticalLayout {
+                                        padding_left: 14px;
+                                        padding_right: 14px;
+                                        alignment: center;
+                                        spacing: 4px;
+                                        Text { text: "capeit-gui"; color: Theme.accent_red; font_size: 13px; font_weight: 700; }
+                                        Text {
+                                            text: "Low-overhead native Slint desktop client";
+                                            color: Theme.text_muted;
+                                            font_size: 11px;
+                                            wrap: word-wrap;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Toast Feedback Overlay
+    if show_toast : Rectangle {
+        x: (parent.width - 400px) / 2;
+        y: parent.height - 44px - 24px;
+        width: 400px;
+        height: 44px;
+        Toast { text: toast_msg; is_error: toast_is_error; }
+    }
+
+    // Confirmation Modal for Destructive Operations
+    if show_confirm_modal : Modal {
+        VerticalLayout {
+            alignment: center;
+            HorizontalLayout {
+                alignment: center;
+                Card {
+                    width: 440px;
+                    background: Theme.bg_surface;
+                    border_color: Theme.error;
+                    VerticalLayout {
+                        padding: 22px;
+                        spacing: 16px;
+                        alignment: start;
+
+                        HorizontalLayout {
+                            spacing: 12px;
+                            alignment: start;
+                            VerticalLayout {
+                                alignment: center;
+                                Rectangle {
+                                    width: 36px;
+                                    height: 36px;
+                                    border_radius: Theme.radius;
+                                    background: #2D171B;
+                                    border_width: 1px;
+                                    border_color: Theme.error;
+                                    HorizontalLayout {
+                                        alignment: center;
+                                        VerticalLayout {
+                                            alignment: center;
+                                            IconDisplay { icon: IconSet.ShieldAlert; stroke: Theme.error; size: 18px; }
+                                        }
+                                    }
+                                }
+                            }
+                            VerticalLayout {
+                                alignment: center;
+                                spacing: 2px;
+                                horizontal_stretch: 1;
+                                Text {
+                                    text: confirm_title;
+                                    font_size: 15px;
+                                    font_weight: 800;
+                                    color: Theme.text_main;
+                                }
+                                Text {
+                                    text: "Confirm destructive action";
+                                    font_size: 11px;
+                                    color: Theme.text_muted;
+                                }
+                            }
+                        }
+
+                        Text {
+                            text: confirm_message;
+                            font_size: 12px;
+                            color: Theme.text_muted;
+                            wrap: word-wrap;
+                        }
+
+                        HorizontalLayout {
+                            spacing: 10px;
+                            alignment: end;
+                            IconButton {
+                                width: 100px;
+                                height: 34px;
+                                clicked => { show_confirm_modal = false; }
+                                Text {
+                                    text: "Cancel";
+                                    font_size: 11px;
+                                    font_weight: 600;
+                                    color: Theme.text_main;
+                                    vertical_alignment: center;
+                                }
+                            }
+                            Rectangle {
+                                width: 140px;
+                                height: 34px;
+                                border_radius: Theme.radius;
+                                background: confirm_touch.pressed ? #B53D49 : (confirm_touch.has-hover ? #EA6471 : Theme.error);
+                                border_width: 1px;
+                                border_color: Theme.error;
+
+                                confirm_touch := TouchArea {
+                                    clicked => {
+                                        if confirm_action_type == "delete_profile" {
+                                            root.delete_profile(confirm_target_name);
+                                        } else if confirm_action_type == "delete_curve_point" {
+                                            root.delete_curve_point(confirm_point_idx);
+                                        }
+                                        show_confirm_modal = false;
+                                    }
+                                }
+
+                                VerticalLayout {
+                                    alignment: center;
+                                    HorizontalLayout {
+                                        alignment: center;
+                                        spacing: 6px;
+                                        VerticalLayout { alignment: center; IconDisplay { icon: IconSet.Trash2; stroke: #FFFFFF; size: 14px; } }
+                                        Text {
+                                            text: confirm_btn_text;
+                                            font_size: 11px;
+                                            font_weight: 700;
+                                            color: #FFFFFF;
+                                            vertical_alignment: center;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Create / Edit Profile Modal
+    if show_create_modal : Modal {
+        VerticalBox {
+            alignment: center;
+            HorizontalBox {
+                alignment: center;
+                Card {
+                    width: 500px;
+                    background: Theme.bg_surface;
+                    border_color: Theme.accent_border;
+                    VerticalBox {
+                        padding: 24px; spacing: 16px;
+                        HorizontalBox {
+                            alignment: space-between;
+                            Text {
+                                text: is_editing ? "Edit Hardware Profile" : "Create Hardware Profile";
+                                font_size: 17px; font_weight: 800; color: Theme.text_main;
+                            }
+                            Badge {
+                                text: is_editing ? "Modifying" : "New";
+                                badge_color: Theme.accent_border;
+                                badge_bg: Theme.accent_glow;
+                                text_color: Theme.accent_red;
+                            }
+                        }
+
+                        if modal_error != "" : Rectangle {
+                            background: #2D171B;
+                            border_width: 1px;
+                            border_color: Theme.error;
+                            border_radius: Theme.radius_sm;
+                            height: 32px;
+                            HorizontalBox {
+                                padding-left: 10px; padding-right: 10px; spacing: 6px; alignment: start;
+                                VerticalLayout { alignment: center; IconDisplay { icon: IconSet.ShieldAlert; stroke: Theme.error; size: 14px; } }
+                                Text { text: modal_error; color: Theme.error; font_size: 11px; font_weight: 600; vertical_alignment: center; }
+                            }
+                        }
+
+                        VerticalBox {
+                            spacing: 4px;
+                            Text { text: "Profile Name"; color: Theme.text_muted; font_size: 11px; font_weight: 600; }
+                            LineEdit { text <=> current_name; enabled: !is_editing; }
+                        }
+                        VerticalBox {
+                            spacing: 4px;
+                            Text { text: "Description"; color: Theme.text_muted; font_size: 11px; font_weight: 600; }
+                            LineEdit { text <=> current_desc; }
+                        }
+                        HorizontalBox {
+                            spacing: 14px;
+                            VerticalBox { spacing: 4px; Text { text: "CPU Max MHz (0 = Unconstrained)"; color: Theme.text_muted; font_size: 10px; font_weight: 600; } LineEdit { text <=> current_cpu; } }
+                            VerticalBox { spacing: 4px; Text { text: "GPU Lock MHz (0 = Dynamic)"; color: Theme.text_muted; font_size: 10px; font_weight: 600; } LineEdit { text <=> current_gpu; } }
+                        }
+                        HorizontalBox {
+                            spacing: 14px;
+                            VerticalBox { spacing: 4px; Text { text: "PL1 Sustained (Watts)"; color: Theme.text_muted; font_size: 10px; font_weight: 600; } LineEdit { text <=> current_pl1; } }
+                            VerticalBox { spacing: 4px; Text { text: "PL2 Burst (Watts)"; color: Theme.text_muted; font_size: 10px; font_weight: 600; } LineEdit { text <=> current_pl2; } }
+                        }
+                        HorizontalBox {
+                            spacing: 14px;
+                            VerticalBox { spacing: 4px; Text { text: "EPP Hint (powersave/balance_perf)"; color: Theme.text_muted; font_size: 10px; font_weight: 600; } LineEdit { text <=> current_epp; } }
+                            VerticalBox { spacing: 4px; Text { text: "ACPI Profile (quiet/balanced/perf)"; color: Theme.text_muted; font_size: 10px; font_weight: 600; } LineEdit { text <=> current_platform; } }
+                        }
+                        HorizontalBox {
+                            spacing: 14px;
+                            VerticalBox {
+                                spacing: 4px;
+                                Text { text: "Cooling Fan Mode (Auto / 50% / 75% / 100%)"; color: Theme.text_muted; font_size: 10px; font_weight: 600; }
+                                LineEdit { text <=> current_fan_mode; }
+                            }
+                        }
+                        HorizontalBox {
+                            spacing: 12px; alignment: end;
+                            IconButton {
+                                width: 90px;
+                                clicked => { show_create_modal = false }
+                                Text { text: "Cancel"; font_weight: 600; font_size: 11px; vertical_alignment: center; }
+                            }
+                            IconButton {
+                                primary: true;
+                                width: 90px;
+                                clicked => {
+                                    if (current_name == "") {
+                                        modal_error = "Profile name cannot be empty.";
+                                    } else {
+                                        modal_error = "";
+                                        root.save_profile({
+                                            name: current_name,
+                                            description: current_desc,
+                                            cpu_mhz: current_cpu.to_float(),
+                                            gpu_mhz: current_gpu.to_float(),
+                                            p_short: current_pl2.to_float(),
+                                            p_long: current_pl1.to_float(),
+                                            epp: current_epp,
+                                            platform_profile: current_platform,
+                                            fan_mode: current_fan_mode,
+                                            is_system: false,
+                                        });
+                                        show_create_modal = false;
+                                    }
+                                }
+                                HorizontalBox {
+                                    spacing: 6px; alignment: center;
+                                    VerticalLayout { alignment: center; IconDisplay { icon: IconSet.Save; size: 14px; stroke: Theme.bg_deep; } }
+                                    Text { text: is_editing ? "Update" : "Save"; color: Theme.bg_deep; font_weight: 700; font_size: 11px; vertical_alignment: center; }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

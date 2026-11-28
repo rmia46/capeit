@@ -1,0 +1,31 @@
+[package]
+name = "capeit-cli"
+version = "1.0.0"
+edition = "2021"
+description = "Headless CLI utility for CapeIt"
+
+[[bin]]
+name = "capeit"
+path = "src/main.rs"
+
+[lib]
+name = "capeit_cli"
+path = "src/lib.rs"
+
+[dependencies]
+capeit-core = { path = "../capeit-core" }
+capeit-proto = { path = "../capeit-proto" }
+tokio = { version = "1.0", features = ["full"] }
+tokio-util = { version = "0.7", features = ["codec"] }
+futures = "0.3"
+clap = { version = "4", features = ["derive", "env"] }
+comfy-table = "7.1"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+anyhow = "1.0"
+thiserror = "2.0"
+nix = { version = "0.29", features = ["user"] }
+
+[dev-dependencies]
+capeitd = { path = "../capeitd" }
+tempfile = "3"

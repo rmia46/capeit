@@ -1,0 +1,49 @@
+export global Theme {
+    out property <color> bg_deep: #0D0E11;
+    out property <color> bg_sidebar: #121418;
+    out property <color> bg_surface: #1A1C22;
+    out property <color> bg_elevated: #23262F;
+    out property <color> bg_input: #121419;
+    out property <color> bg_card: #1A1C22;
+    out property <color> accent_red: #2BB5A8;
+    out property <color> accent_crimson: #2BB5A8;
+    out property <color> accent_glow: #152D2B;
+    out property <color> accent_border: #28645E;
+    out property <color> border_color: #2F3441;
+    out property <color> border_muted: #3F4657;
+    out property <color> border_active: #2BB5A8;
+    out property <color> text_main: #F3F4F6;
+    out property <color> text_muted: #AEB5C2;
+    out property <color> text_dim: #798190;
+    out property <color> success: #22C55E;
+    out property <color> warning: #E5993B;
+    out property <color> error: #E05260;
+    out property <length> radius: 8px;
+    out property <length> radius_sm: 5px;
+    out property <length> radius_lg: 12px;
+
+    // Backwards-compatible aliases
+    out property <color> accent_cyan: #38BDF8;
+    out property <color> accent_blue: #60A5FA;
+    out property <brush> card_gradient: #1A1C22;
+    out property <brush> accent_gradient: #2BB5A8;
+    out property <brush> overlay_bg: #0D0E11ee;
+}
+
+export struct PowerProfileUI {
+    name: string,
+    description: string,
+    cpu_mhz: int,
+    gpu_mhz: int,
+    p_short: int,
+    p_long: int,
+    epp: string,
+    platform_profile: string,
+    fan_mode: string,
+    is_system: bool,
+}
+
+export struct FanPointUI {
+    temp: float,
+    speed: float,
+}

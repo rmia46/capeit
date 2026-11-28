@@ -1,7 +1,22 @@
 [workspace]
 members = [
-    "capeit-common",
-    "capeitd",
-    "capeit-gui",
+    "crates/capeit-core",
+    "crates/capeit-hw",
+    "crates/capeit-proto",
+    "crates/capeitd",
+    "crates/capeit-cli",
+    "crates/capeit-gui",
 ]
 resolver = "2"
+
+# Fast development & testing profile
+[profile.dev]
+opt-level = 0
+debug = 1               # Line tables only: 3x faster linking, drastically smaller debuginfo
+
+# Fast release profile: thin LTO + 16 parallel codegen units
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 16
+strip = "debuginfo"

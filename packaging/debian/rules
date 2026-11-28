@@ -1,0 +1,22 @@
+#!/usr/bin/make -f
+export DH_VERBOSE = 1
+
+%:
+	dh $@
+
+override_dh_auto_build:
+	cargo build --release --locked
+
+override_dh_auto_test:
+	cargo test --release --locked
+
+override_dh_auto_install:
+	install -Dm755 target/release/capeitd debian/capeit/usr/bin/capeitd
+	install -Dm755 target/release/capeit debian/capeit/usr/bin/capeit
+	install -Dm755 target/release/capeit-gui debian/capeit/usr/bin/capeit-gui
+	install -Dm644 systemd/capeitd.service debian/capeit/lib/systemd/system/capeitd.service
+	install -Dm644 systemd/sysusers.conf debian/capeit/usr/lib/sysusers.d/capeit.conf
+	install -Dm644 systemd/org.capeit.hardware.policy debian/capeit/usr/share/polkit-1/actions/org.capeit.hardware.policy
+	install -Dm644 config/profiles.toml debian/capeit/etc/capeit/profiles.toml
+	install -Dm644 assets/capeit.desktop debian/capeit/usr/share/applications/capeit.desktop
+	install -Dm644 assets/logo.svg debian/capeit/usr/share/icons/hicolor/scalable/apps/capeit.svg

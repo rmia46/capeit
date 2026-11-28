@@ -1,0 +1,544 @@
+import { Button, VerticalBox, HorizontalBox, LineEdit, Slider, StandardListView, ScrollView } from "std-widgets.slint";
+import { IconDisplay, IconSet } from "@lucide";
+import { Theme } from "theme.slint";
+
+export component CyberCard inherits Rectangle {
+    background: Theme.bg_surface;
+    border_radius: Theme.radius;
+    border_width: 1px;
+    border_color: Theme.border_color;
+}
+
+export component CyberHubCard inherits Rectangle {
+    in property <string> title;
+    in property <bool> alert: false;
+    background: Theme.bg_surface;
+    border_radius: Theme.radius;
+    border_width: 1px;
+    border_color: alert ? Theme.accent_red : Theme.border_color;
+    animate background { duration: 150ms; easing: ease-out; }
+    animate border_color { duration: 150ms; easing: ease-out; }
+
+    VerticalLayout {
+        padding: 16px;
+        spacing: 12px;
+        alignment: start;
+        HorizontalLayout {
+            spacing: 8px;
+            alignment: start;
+            // Crimson accent indicator pill
+            VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    width: 3px;
+                    height: 14px;
+                    background: root.alert ? Theme.error : Theme.accent_red;
+                    border_radius: 2px;
+                    animate background { duration: 150ms; }
+                }
+            }
+            Text {
+                text: root.title;
+                color: root.alert ? Theme.accent_crimson : Theme.text_muted;
+                font_size: 13px;
+                font_weight: 700;
+                vertical_alignment: center;
+            }
+        }
+        @children
+    }
+}
+
+export component CyberStatBar inherits Rectangle {
+    in property <string> label;
+    in property <string> value;
+    in property <float> progress;
+    in property <color> bar_color: Theme.accent_red;
+    in property <bool> alert: false;
+
+    height: 54px;
+    background: transparent;
+
+    VerticalBox {
+        padding: 0;
+        spacing: 6px;
+        HorizontalBox {
+            padding: 0;
+            alignment: space_between;
+            HorizontalBox {
+                spacing: 6px;
+                alignment: start;
+                VerticalLayout { alignment: center; @children }
+                Text {
+                    text: root.label;
+                    color: Theme.text_muted;
+                    font_size: 12px;
+                    font_weight: 600;
+                    vertical_alignment: center;
+                }
+            }
+            Text {
+                text: root.value;
+                color: root.alert ? Theme.accent_crimson : Theme.text_main;
+                font_size: 13px;
+                font_weight: 700;
+                vertical_alignment: center;
+                animate color { duration: 150ms; }
+            }
+        }
+        Rectangle {
+            height: 6px;
+            background: Theme.bg_input;
+            border_radius: 3px;
+            border_width: 1px;
+            border_color: root.alert ? Theme.accent_red : Theme.border_color;
+            animate border_color { duration: 150ms; }
+
+            Rectangle {
+                x: 0;
+                width: parent.width * Math.max(0.0, Math.min(1.0, root.progress));
+                background: root.alert ? Theme.accent_red : root.bar_color;
+                border_radius: 3px;
+                animate width { duration: 200ms; easing: ease-out; }
+                animate background { duration: 150ms; }
+            }
+        }
+    }
+}
+
+export component CyberNavBtn inherits Rectangle {
+    in property <string> text;
+    in property <bool> active;
+    callback clicked;
+
+    height: 44px;
+    background: root.active ? Theme.accent_glow : transparent;
+    border_radius: Theme.radius;
+    border_width: 1px;
+    border_color: root.active ? Theme.accent_border : transparent;
+
+    animate background { duration: 150ms; easing: ease-out; }
+    animate border_color { duration: 150ms; easing: ease-out; }
+
+    touch := TouchArea { clicked => { root.clicked() } }
+
+    states [
+        hover when touch.has-hover && !root.active : {
+            background: Theme.bg_elevated;
+        }
+    ]
+
+    // Active vertical pill indicator
+    Rectangle {
+        x: 4px;
+        y: (parent.height - self.height) / 2;
+        width: 3px;
+        height: 18px;
+        border_radius: 2px;
+        background: Theme.accent_red;
+        opacity: root.active ? 1.0 : 0.0;
+        animate opacity { duration: 150ms; }
+    }
+
+    HorizontalBox {
+        padding_left: 16px;
+        spacing: 12px;
+        alignment: start;
+
+        VerticalLayout { alignment: center; @children }
+
+        Text {
+            text: root.text;
+            color: root.active ? Theme.text_main : Theme.text_muted;
+            font_weight: root.active ? 700 : 500;
+            font_size: 13px;
+            vertical-alignment: center;
+        }
+    }
+}
+
+export component TabBtn inherits Rectangle {
+    in property <string> text;
+    in property <bool> active;
+    callback clicked;
+
+    height: 36px;
+    background: root.active ? Theme.accent_glow : Theme.bg_surface;
+    border_radius: Theme.radius_sm;
+    border_width: 1px;
+    border_color: root.active ? Theme.accent_red : Theme.border_color;
+
+    touch := TouchArea { clicked => { root.clicked() } }
+
+    states [
+        hover when touch.has-hover && !root.active : {
+            background: Theme.bg_elevated;
+            border_color: Theme.border_muted;
+        }
+    ]
+
+    VerticalLayout {
+        alignment: center;
+        HorizontalLayout {
+            padding_left: 14px;
+            padding_right: 14px;
+            alignment: center;
+            Text {
+                text: root.text;
+                color: root.active ? Theme.text_main : Theme.text_muted;
+                font_weight: root.active ? 700 : 500;
+                font_size: 12px;
+                horizontal_alignment: center;
+                vertical_alignment: center;
+            }
+        }
+    }
+}
+
+export component IconButton inherits Rectangle {
+    in property <color> icon_color: Theme.text_main;
+    in property <bool> primary: false;
+    in property <bool> enabled: true;
+    callback clicked;
+
+    height: 34px;
+    width: self.height;
+    border_radius: Theme.radius;
+    background: !root.enabled ? Theme.bg_input : (root.primary ? Theme.accent_red : Theme.bg_surface);
+    border_width: 1px;
+    border_color: root.primary ? Theme.accent_red : Theme.border_color;
+    opacity: root.enabled ? 1.0 : 0.4;
+
+    animate background { duration: 150ms; easing: ease-out; }
+    animate border_color { duration: 150ms; easing: ease-out; }
+
+    touch := TouchArea {
+        enabled: root.enabled;
+        clicked => { root.clicked() }
+    }
+
+    states [
+        hover when touch.has-hover && root.enabled : {
+            background: root.primary ? Theme.accent_crimson : Theme.bg_elevated;
+            border_color: Theme.accent_red;
+        }
+        pressed when touch.pressed && root.enabled : {
+            background: root.primary ? #229489 : Theme.bg_deep;
+        }
+    ]
+
+    VerticalLayout {
+        alignment: center;
+        HorizontalLayout {
+            alignment: center;
+            @children
+        }
+    }
+}
+
+export component CyberSlider inherits Rectangle {
+    in-out property <float> value;
+    in property <float> minimum: 0;
+    in property <float> maximum: 100;
+    in property <bool> enabled: true;
+    callback changed(float);
+
+    height: 28px;
+    background: transparent;
+    opacity: root.enabled ? 1.0 : 0.4;
+
+    track := Rectangle {
+        height: 6px;
+        width: 100%;
+        y: (parent.height - self.height) / 2;
+        background: Theme.bg_input;
+        border_radius: 3px;
+        border_width: 1px;
+        border_color: Theme.border_color;
+
+        // Active Track Fill
+        Rectangle {
+            x: 0;
+            width: Math.max(0px, Math.min(parent.width, parent.width * Math.max(0.0, Math.min(1.0, (root.value - root.minimum) / Math.max(0.001, root.maximum - root.minimum)))));
+            background: Theme.accent_red;
+            border_radius: 3px;
+        }
+
+        // Circular Thumb Handle with border glow
+        handle := Rectangle {
+            x: Math.max(0px, Math.min(parent.width - self.width, (parent.width - self.width) * Math.max(0.0, Math.min(1.0, (root.value - root.minimum) / Math.max(0.001, root.maximum - root.minimum)))));
+            y: (parent.height - self.height) / 2;
+            width: 16px;
+            height: 16px;
+            background: touch.pressed ? #FFFFFF : (touch.has-hover ? #FFFFFF : #ECEFF4);
+            border_radius: 8px;
+            border_width: 2px;
+            border_color: Theme.accent_red;
+            animate background { duration: 150ms; }
+        }
+    }
+
+    touch := TouchArea {
+        enabled: root.enabled;
+        width: 100%;
+        height: 100%;
+
+        pointer-event(event) => {
+            if (event.button == PointerEventButton.left && event.kind == PointerEventKind.down && root.enabled) {
+                let ratio = Math.max(0.0, Math.min(1.0, self.mouse-x / root.width));
+                root.value = root.minimum + ratio * (root.maximum - root.minimum);
+                root.changed(root.value);
+            }
+        }
+
+        moved => {
+            if (self.pressed && root.enabled) {
+                let ratio = Math.max(0.0, Math.min(1.0, self.mouse-x / root.width));
+                root.value = root.minimum + ratio * (root.maximum - root.minimum);
+                root.changed(root.value);
+            }
+        }
+    }
+}
+
+export component ThemedToggle inherits Rectangle {
+    in-out property <bool> checked: false;
+    in property <bool> enabled: true;
+    callback toggled(bool);
+
+    width: 42px;
+    height: 22px;
+    border_radius: 11px;
+    background: !root.enabled ? Theme.bg_input : (root.checked ? Theme.accent_red : Theme.bg_elevated);
+    border_width: 1px;
+    border_color: root.checked ? Theme.accent_red : Theme.border_color;
+    opacity: root.enabled ? 1.0 : 0.4;
+
+    animate background { duration: 150ms; easing: ease-out; }
+    animate border_color { duration: 150ms; easing: ease-out; }
+
+    Rectangle {
+        x: root.checked ? (parent.width - self.width - 2px) : 2px;
+        y: 2px;
+        width: 16px;
+        height: 16px;
+        border_radius: 8px;
+        background: #FFFFFF;
+        animate x { duration: 150ms; easing: ease-out; }
+    }
+
+    TouchArea {
+        enabled: root.enabled;
+        clicked => {
+            root.checked = !root.checked;
+            root.toggled(root.checked);
+        }
+    }
+}
+
+export component Badge inherits Rectangle {
+    in property <string> text;
+    in property <color> badge_color: Theme.accent_red;
+    in property <color> badge_bg: Theme.accent_glow;
+    in property <color> text_color: Theme.text_main;
+
+    height: 22px;
+    border_radius: Theme.radius_sm;
+    background: root.badge_bg;
+    border_width: 1px;
+    border_color: root.badge_color;
+
+    VerticalLayout {
+        alignment: center;
+        HorizontalLayout {
+            padding_left: 8px;
+            padding_right: 8px;
+            alignment: center;
+            Text {
+                text: root.text;
+                color: root.text_color;
+                font_size: 11px;
+                font_weight: 700;
+                vertical_alignment: center;
+            }
+        }
+    }
+}
+
+export component Modal inherits Rectangle {
+    x: 0;
+    y: 0;
+    width: 100%;
+    height: 100%;
+    background: Theme.overlay_bg;
+    animate background { duration: 150ms; easing: ease-out; }
+    TouchArea {} // consume backdrop clicks
+    @children
+}
+
+export component Toast inherits Rectangle {
+    in property <string> text;
+    in property <bool> is_error;
+
+    background: Theme.bg_elevated;
+    border_width: 1px;
+    border_color: root.is_error ? Theme.error : Theme.accent_border;
+    border_radius: Theme.radius;
+    height: 44px;
+    width: 400px;
+
+    VerticalLayout {
+        alignment: center;
+        HorizontalLayout {
+            padding_left: 14px;
+            padding_right: 16px;
+            spacing: 10px;
+            alignment: start;
+
+            VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    width: 4px;
+                    height: 18px;
+                    background: root.is_error ? Theme.error : Theme.accent_red;
+                    border_radius: 2px;
+                }
+            }
+
+            Text {
+                text: root.text;
+                color: Theme.text_main;
+                font_weight: 600;
+                font_size: 12px;
+                horizontal_stretch: 1;
+                overflow: elide;
+                vertical_alignment: center;
+            }
+        }
+    }
+}
+
+// Central Layout & Action Bars
+export component HeaderBar inherits Rectangle {
+    height: 44px;
+    background: Theme.bg_surface;
+    border_radius: Theme.radius;
+    border_width: 1px;
+    border_color: Theme.border_color;
+
+    VerticalLayout {
+        alignment: center;
+        HorizontalLayout {
+            padding_left: 16px;
+            padding_right: 16px;
+            alignment: space-between;
+            @children
+        }
+    }
+}
+
+export component CardBar inherits Rectangle {
+    height: 48px;
+    background: Theme.bg_surface;
+    border_radius: Theme.radius;
+    border_width: 1px;
+    border_color: Theme.border_color;
+
+    VerticalLayout {
+        alignment: center;
+        HorizontalLayout {
+            padding_left: 16px;
+            padding_right: 16px;
+            alignment: space-between;
+            @children
+        }
+    }
+}
+
+export component StatusPill inherits Rectangle {
+    in property <string> text;
+    in property <color> text_color: Theme.text_main;
+    in property <color> pill_background: Theme.bg_elevated;
+    in property <color> pill_border: Theme.border_color;
+    in property <bool> has_dot: false;
+    in property <color> dot_color: Theme.accent_red;
+
+    height: 26px;
+    background: root.pill_background;
+    border_radius: Theme.radius_sm;
+    border_width: 1px;
+    border_color: root.pill_border;
+    animate background { duration: 150ms; }
+    animate border_color { duration: 150ms; }
+
+    VerticalLayout {
+        alignment: center;
+        HorizontalLayout {
+            padding_left: 8px;
+            padding_right: 8px;
+            spacing: 6px;
+            alignment: center;
+
+            if root.has_dot : Rectangle {
+                width: 6px;
+                height: 6px;
+                border_radius: 3px;
+                background: root.dot_color;
+                y: (parent.height - self.height) / 2;
+            }
+
+            VerticalLayout {
+                alignment: center;
+                @children
+            }
+
+            Text {
+                text: root.text;
+                color: root.text_color;
+                font_weight: 600;
+                font_size: 11px;
+                vertical_alignment: center;
+            }
+        }
+    }
+}
+
+export component ModePill inherits Rectangle {
+    in property <string> text;
+    in property <bool> active: false;
+    callback clicked;
+
+    height: 30px;
+    min-width: 90px;
+    background: root.active ? Theme.accent_red : Theme.bg_elevated;
+    border_radius: Theme.radius_sm;
+    border_width: 1px;
+    border_color: root.active ? Theme.accent_red : Theme.border_color;
+
+    touch := TouchArea {
+        clicked => { root.clicked(); }
+    }
+
+    VerticalLayout {
+        alignment: center;
+        HorizontalLayout {
+            padding_left: 12px;
+            padding_right: 12px;
+            alignment: center;
+            Text {
+                text: root.text;
+                font_size: 11px;
+                font_weight: 700;
+                color: root.active ? Theme.bg_deep : (touch.has-hover ? Theme.text_main : Theme.text_muted);
+                vertical_alignment: center;
+            }
+        }
+    }
+}
+
+// Aliases for compatibility
+export component Card inherits CyberCard {}
+export component HubCard inherits CyberHubCard {}
+export component MiniStat inherits CyberStatBar {}
+export component NavBtn inherits CyberNavBtn {}
+export component ThemedSlider inherits CyberSlider {}

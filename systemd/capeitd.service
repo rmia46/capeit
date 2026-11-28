@@ -1,0 +1,40 @@
+[Unit]
+Description=CapeIt Hardware & Thermal Management Daemon
+Documentation=https://github.com/rmia46/capeit
+After=syslog.target systemd-modules-load.service
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/capeitd
+Restart=on-failure
+RestartSec=3s
+
+# Socket directory setup
+RuntimeDirectory=capeit
+RuntimeDirectoryMode=0755
+
+# User & Privilege Isolation
+User=root
+Group=capeit
+CapabilityBoundingSet=CAP_SYS_ADMIN CAP_SYS_RAWIO
+AmbientCapabilities=CAP_SYS_ADMIN CAP_SYS_RAWIO
+NoNewPrivileges=true
+
+# Filesystem Isolation
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=false
+ProtectKernelModules=false
+ProtectControlGroups=true
+PrivateTmp=true
+PrivateDevices=false
+MemoryDenyWriteExecute=true
+LockPersonality=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+
+# Strictly defined writable paths
+ReadWritePaths=/sys /run/capeit /etc/capeit
+
+[Install]
+WantedBy=multi-user.target

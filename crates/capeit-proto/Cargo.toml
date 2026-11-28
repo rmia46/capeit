@@ -1,0 +1,17 @@
+[package]
+name = "capeit-proto"
+version = "1.0.0"
+edition = "2021"
+description = "Length-delimited IPC protocol, serialization codecs, and wire messages for CapeIt"
+
+[dependencies]
+capeit-core = { path = "../capeit-core" }
+tokio = { version = "1.0", features = ["sync", "io-util"] }
+tokio-util = { version = "0.7", features = ["codec"] }
+bytes = "1.0"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+thiserror = "2.0"
+
+[dev-dependencies]
+tokio = { version = "1.0", features = ["rt", "macros", "io-util"] }
