@@ -27,5 +27,6 @@ thiserror = "2.0"
 nix = { version = "0.29", features = ["user"] }
 
 [dev-dependencies]
+async-trait = "0.1"
 capeitd = { path = "../capeitd" }
 tempfile = "3"
