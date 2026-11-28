@@ -267,27 +267,6 @@ async fn main() -> Result<()> {
         }
     });
 
-    // 2. Hardware Diagnostics & Specifications Background Task
-    let diag_ui_handle = ui.as_weak();
-    tokio::spawn(async move {
-        let (conflicts, inxi) = tokio::join!(check_service_conflicts(), fetch_inxi_data());
-        let conflict_status = format_service_conflicts(&conflicts);
-
-        let _ = slint::invoke_from_event_loop(move || {
-            if let Some(ui) = diag_ui_handle.upgrade() {
-                ui.set_sys_distro(inxi.distro.into());
-                ui.set_sys_desktop(inxi.desktop.into());
-                ui.set_sys_kernel(inxi.kernel.into());
-                ui.set_sys_cpu(inxi.cpu.into());
-                ui.set_sys_gpu(inxi.gpu.into());
-                ui.set_sys_ram(inxi.ram.into());
-                ui.set_sys_model(inxi.model.into());
-                ui.set_sys_raw_info(inxi.raw.into());
-                ui.set_conflict_status(conflict_status.into());
-            }
-        });
-    });
-
     ui.run().context("Failed to start Slint event loop")?;
     Ok(())
 }
@@ -762,6 +741,42 @@ fn setup_callbacks(
                         );
                         println!("=== CAPEIT DIAGNOSTICS REPORT ===\n{text}");
                     }
+                }
+            });
+        });
+    });
+
+    let diag_ui = ui.as_weak();
+    ui.on_run_diagnostics(move || {
+        let Some(ui) = diag_ui.upgrade() else {
+            return;
+        };
+        if ui.get_diagnostics_loading() {
+            return;
+        }
+        ui.set_diagnostics_loading(true);
+
+        let diag_ui_clone = diag_ui.clone();
+        tokio::spawn(async move {
+            let (conflicts, inxi) = tokio::join!(check_service_conflicts(), fetch_inxi_data());
+            let has_conflicts = conflicts.iter().any(|(_, active)| *active);
+            let conflict_status = format_service_conflicts(&conflicts);
+
+            let _ = slint::invoke_from_event_loop(move || {
+                if let Some(ui) = diag_ui_clone.upgrade() {
+                    ui.set_sys_distro(inxi.distro.into());
+                    ui.set_sys_desktop(inxi.desktop.into());
+                    ui.set_sys_kernel(inxi.kernel.into());
+                    ui.set_sys_cpu(inxi.cpu.into());
+                    ui.set_sys_gpu(inxi.gpu.into());
+                    ui.set_sys_ram(inxi.ram.into());
+                    ui.set_sys_model(inxi.model.into());
+                    ui.set_sys_raw_info(inxi.raw.into());
+                    ui.set_conflict_status(conflict_status.into());
+                    ui.set_has_service_conflicts(has_conflicts);
+                    ui.set_diagnostics_loading(false);
+                    ui.set_diagnostics_loaded(true);
+                    show_toast(&ui, "System diagnostics updated", false);
                 }
             });
         });

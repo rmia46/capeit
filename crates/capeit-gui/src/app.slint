@@ -71,8 +71,11 @@ export component AppWindow inherits Window {
     in property <string> sys_gpu: "";
     in property <string> sys_ram: "";
     in property <string> sys_model: "";
-    in property <string> sys_raw_info: "Gathering hardware specifications and diagnostics...";
-    in property <string> conflict_status: "No conflicting daemon services detected.";
+    in property <string> sys_raw_info: "";
+    in property <string> conflict_status: "On-demand diagnostics ready. Click 'Fetch System Info' to scan services and hardware.";
+    in-out property <bool> diagnostics_loading: false;
+    in-out property <bool> diagnostics_loaded: false;
+    in property <bool> has_service_conflicts: false;
 
     // Toast Notifications
     in property <string> toast_msg: "";
@@ -168,6 +171,7 @@ export component AppWindow inherits Window {
     callback set_sensor_source(string);
     callback open_link(string);
     callback copy_diagnostics(string);
+    callback run_diagnostics();
 
     VerticalBox {
         padding: 0;
@@ -2050,47 +2054,82 @@ export component AppWindow inherits Window {
                     VerticalLayout {
                         spacing: 16px;
                         padding_bottom: 24px;
+                        alignment: start;
 
-                        // Service Conflict Doctor
+                        // Service Conflict Doctor & Actions
                         HubCard {
-                            title: "Service Conflict Doctor";
-                            VerticalBox {
-                                spacing: 14px;
-                                HorizontalBox {
-                                    spacing: 10px;
+                            title: "Service Conflict Doctor & Actions";
+                            VerticalLayout {
+                                spacing: 12px;
+                                HorizontalLayout {
+                                    spacing: 14px;
+                                    alignment: space-between;
+                                    HorizontalLayout {
+                                        spacing: 10px;
+                                        horizontal_stretch: 1;
+                                        VerticalLayout {
+                                            alignment: center;
+                                            IconDisplay {
+                                                icon: has_service_conflicts ? IconSet.ShieldAlert : (diagnostics_loaded ? IconSet.ShieldCheck : IconSet.Search);
+                                                stroke: has_service_conflicts ? Theme.warning : (diagnostics_loaded ? Theme.success : Theme.accent_red);
+                                                size: 18px;
+                                            }
+                                        }
+                                        Text {
+                                            text: conflict_status;
+                                            color: Theme.text_main;
+                                            font_weight: 600;
+                                            font_size: 12px;
+                                            wrap: word-wrap;
+                                            vertical_alignment: center;
+                                            horizontal_stretch: 1;
+                                        }
+                                    }
                                     VerticalLayout {
                                         alignment: center;
-                                        IconDisplay {
-                                            icon: IconSet.ShieldCheck;
-                                            stroke: Theme.success;
-                                            size: 18px;
-                                        }
-                                    }
-                                    Text {
-                                        text: conflict_status;
-                                        color: Theme.text_main;
-                                        font_weight: 600;
-                                        font_size: 12px;
-                                        vertical_alignment: center;
-                                        horizontal_stretch: 1;
-                                    }
-                                }
-
-                                Rectangle { height: 1px; background: Theme.border_color; }
-
-                                HorizontalBox {
-                                    spacing: 12px;
-                                    alignment: start;
-                                    IconButton {
-                                        primary: true;
-                                        width: 190px;
-                                        clicked => {
-                                            root.copy_diagnostics(root.sys_raw_info);
-                                        }
-                                        HorizontalBox {
-                                            spacing: 8px; alignment: center;
-                                            VerticalLayout { alignment: center; IconDisplay { icon: IconSet.Copy; size: 14px; stroke: Theme.bg_deep; } }
-                                            Text { text: "Copy Diagnostic Report"; color: Theme.bg_deep; font_size: 11px; font_weight: 700; vertical_alignment: center; }
+                                        HorizontalLayout {
+                                            spacing: 10px;
+                                            IconButton {
+                                                primary: true;
+                                                width: 165px;
+                                                enabled: !diagnostics_loading;
+                                                clicked => { root.run_diagnostics(); }
+                                                HorizontalLayout {
+                                                    spacing: 8px;
+                                                    alignment: center;
+                                                    VerticalLayout {
+                                                        alignment: center;
+                                                        IconDisplay { icon: IconSet.Search; size: 14px; stroke: Theme.bg_deep; }
+                                                    }
+                                                    Text {
+                                                        text: diagnostics_loading ? "Scanning..." : (diagnostics_loaded ? "Refresh Info" : "Fetch System Info");
+                                                        color: Theme.bg_deep;
+                                                        font_size: 11px;
+                                                        font_weight: 700;
+                                                        vertical_alignment: center;
+                                                    }
+                                                }
+                                            }
+                                            IconButton {
+                                                width: 145px;
+                                                enabled: diagnostics_loaded && sys_raw_info != "";
+                                                clicked => { root.copy_diagnostics(root.sys_raw_info); }
+                                                HorizontalLayout {
+                                                    spacing: 8px;
+                                                    alignment: center;
+                                                    VerticalLayout {
+                                                        alignment: center;
+                                                        IconDisplay { icon: IconSet.Copy; size: 14px; stroke: Theme.text_main; }
+                                                    }
+                                                    Text {
+                                                        text: "Copy Report";
+                                                        color: Theme.text_main;
+                                                        font_size: 11px;
+                                                        font_weight: 700;
+                                                        vertical_alignment: center;
+                                                    }
+                                                }
+                                            }
                                         }
                                     }
                                 }
@@ -2100,43 +2139,208 @@ export component AppWindow inherits Window {
                         // Hardware Detection Summary
                         HubCard {
                             title: "Hardware Specifications";
-                            VerticalBox {
+                            VerticalLayout {
                                 spacing: 12px;
-                                HorizontalBox {
-                                    spacing: 8px; alignment: start;
-                                    VerticalLayout { alignment: center; IconDisplay { icon: IconSet.Cpu; size: 15px; stroke: Theme.accent_red; } }
-                                    Text { text: "CPU Model:"; color: Theme.text_muted; width: 140px; vertical_alignment: center; }
-                                    Text { text: sys_cpu != "" ? sys_cpu : cpu_name; color: Theme.text_main; font_weight: 600; horizontal_stretch: 1; vertical_alignment: center; }
+
+                                // Row 1: CPU & GPU
+                                HorizontalLayout {
+                                    spacing: 12px;
+                                    Card {
+                                        horizontal_stretch: 1;
+                                        height: 58px;
+                                        HorizontalLayout {
+                                            padding_left: 14px;
+                                            padding_right: 14px;
+                                            spacing: 12px;
+                                            VerticalLayout {
+                                                alignment: center;
+                                                IconDisplay { icon: IconSet.Cpu; size: 16px; stroke: Theme.accent_red; }
+                                            }
+                                            VerticalLayout {
+                                                alignment: center;
+                                                spacing: 3px;
+                                                horizontal_stretch: 1;
+                                                Text { text: "CPU Model"; color: Theme.text_muted; font_size: 11px; font_weight: 600; }
+                                                Text {
+                                                    text: sys_cpu != "" ? sys_cpu : cpu_name;
+                                                    color: Theme.text_main;
+                                                    font_size: 12px;
+                                                    font_weight: 600;
+                                                    overflow: elide;
+                                                }
+                                            }
+                                        }
+                                    }
+                                    Card {
+                                        horizontal_stretch: 1;
+                                        height: 58px;
+                                        HorizontalLayout {
+                                            padding_left: 14px;
+                                            padding_right: 14px;
+                                            spacing: 12px;
+                                            VerticalLayout {
+                                                alignment: center;
+                                                IconDisplay { icon: IconSet.Monitor; size: 16px; stroke: Theme.accent_red; }
+                                            }
+                                            VerticalLayout {
+                                                alignment: center;
+                                                spacing: 3px;
+                                                horizontal_stretch: 1;
+                                                Text { text: "GPU Devices"; color: Theme.text_muted; font_size: 11px; font_weight: 600; }
+                                                Text {
+                                                    text: sys_gpu != "" ? sys_gpu : gpu_name;
+                                                    color: Theme.text_main;
+                                                    font_size: 12px;
+                                                    font_weight: 600;
+                                                    overflow: elide;
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
-                                HorizontalBox {
-                                    spacing: 8px; alignment: start;
-                                    VerticalLayout { alignment: center; IconDisplay { icon: IconSet.Monitor; size: 15px; stroke: Theme.accent_red; } }
-                                    Text { text: "GPU Devices:"; color: Theme.text_muted; width: 140px; vertical_alignment: center; }
-                                    Text { text: sys_gpu != "" ? sys_gpu : gpu_name; color: Theme.text_main; font_weight: 600; horizontal_stretch: 1; vertical_alignment: center; }
+
+                                // Row 2: Memory & Machine Model
+                                HorizontalLayout {
+                                    spacing: 12px;
+                                    Card {
+                                        horizontal_stretch: 1;
+                                        height: 58px;
+                                        HorizontalLayout {
+                                            padding_left: 14px;
+                                            padding_right: 14px;
+                                            spacing: 12px;
+                                            VerticalLayout {
+                                                alignment: center;
+                                                IconDisplay { icon: IconSet.MemoryStick; size: 16px; stroke: Theme.accent_red; }
+                                            }
+                                            VerticalLayout {
+                                                alignment: center;
+                                                spacing: 3px;
+                                                horizontal_stretch: 1;
+                                                Text { text: "System Memory"; color: Theme.text_muted; font_size: 11px; font_weight: 600; }
+                                                Text {
+                                                    text: sys_ram != "" ? sys_ram : "\{round(ram_total * 10) / 10.0} GB Installed";
+                                                    color: Theme.text_main;
+                                                    font_size: 12px;
+                                                    font_weight: 600;
+                                                    overflow: elide;
+                                                }
+                                            }
+                                        }
+                                    }
+                                    Card {
+                                        horizontal_stretch: 1;
+                                        height: 58px;
+                                        HorizontalLayout {
+                                            padding_left: 14px;
+                                            padding_right: 14px;
+                                            spacing: 12px;
+                                            VerticalLayout {
+                                                alignment: center;
+                                                IconDisplay { icon: IconSet.Laptop; size: 16px; stroke: Theme.accent_red; }
+                                            }
+                                            VerticalLayout {
+                                                alignment: center;
+                                                spacing: 3px;
+                                                horizontal_stretch: 1;
+                                                Text { text: "Machine Model"; color: Theme.text_muted; font_size: 11px; font_weight: 600; }
+                                                Text {
+                                                    text: sys_model != "" ? sys_model : "Click Fetch System Info";
+                                                    color: sys_model != "" ? Theme.text_main : Theme.text_muted;
+                                                    font_size: 12px;
+                                                    font_weight: 600;
+                                                    overflow: elide;
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
-                                HorizontalBox {
-                                    spacing: 8px; alignment: start;
-                                    VerticalLayout { alignment: center; IconDisplay { icon: IconSet.MemoryStick; size: 15px; stroke: Theme.accent_red; } }
-                                    Text { text: "System Memory:"; color: Theme.text_muted; width: 140px; vertical_alignment: center; }
-                                    Text { text: sys_ram != "" ? sys_ram : "\{round(ram_total * 10) / 10.0} GB Installed"; color: Theme.text_main; font_weight: 600; horizontal_stretch: 1; vertical_alignment: center; }
+
+                                // Row 3: Kernel & Distro/Desktop
+                                HorizontalLayout {
+                                    spacing: 12px;
+                                    Card {
+                                        horizontal_stretch: 1;
+                                        height: 58px;
+                                        HorizontalLayout {
+                                            padding_left: 14px;
+                                            padding_right: 14px;
+                                            spacing: 12px;
+                                            VerticalLayout {
+                                                alignment: center;
+                                                IconDisplay { icon: IconSet.Activity; size: 16px; stroke: Theme.accent_red; }
+                                            }
+                                            VerticalLayout {
+                                                alignment: center;
+                                                spacing: 3px;
+                                                horizontal_stretch: 1;
+                                                Text { text: "Linux Kernel"; color: Theme.text_muted; font_size: 11px; font_weight: 600; }
+                                                Text {
+                                                    text: sys_kernel != "" ? sys_kernel : kernel;
+                                                    color: Theme.text_main;
+                                                    font_size: 12px;
+                                                    font_weight: 600;
+                                                    overflow: elide;
+                                                }
+                                            }
+                                        }
+                                    }
+                                    Card {
+                                        horizontal_stretch: 1;
+                                        height: 58px;
+                                        HorizontalLayout {
+                                            padding_left: 14px;
+                                            padding_right: 14px;
+                                            spacing: 12px;
+                                            VerticalLayout {
+                                                alignment: center;
+                                                IconDisplay { icon: IconSet.Info; size: 16px; stroke: Theme.accent_red; }
+                                            }
+                                            VerticalLayout {
+                                                alignment: center;
+                                                spacing: 3px;
+                                                horizontal_stretch: 1;
+                                                Text { text: "Distro / Desktop"; color: Theme.text_muted; font_size: 11px; font_weight: 600; }
+                                                Text {
+                                                    text: sys_distro != "" ? (sys_distro + (sys_desktop != "" ? " • " + sys_desktop : "")) : "Click Fetch System Info";
+                                                    color: sys_distro != "" ? Theme.text_main : Theme.text_muted;
+                                                    font_size: 12px;
+                                                    font_weight: 600;
+                                                    overflow: elide;
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
-                                HorizontalBox {
-                                    spacing: 8px; alignment: start;
-                                    VerticalLayout { alignment: center; IconDisplay { icon: IconSet.Laptop; size: 15px; stroke: Theme.accent_red; } }
-                                    Text { text: "Machine Model:"; color: Theme.text_muted; width: 140px; vertical_alignment: center; }
-                                    Text { text: sys_model; color: Theme.text_main; font_weight: 600; horizontal_stretch: 1; vertical_alignment: center; }
-                                }
-                                HorizontalBox {
-                                    spacing: 8px; alignment: start;
-                                    VerticalLayout { alignment: center; IconDisplay { icon: IconSet.Activity; size: 15px; stroke: Theme.accent_red; } }
-                                    Text { text: "Linux Kernel:"; color: Theme.text_muted; width: 140px; vertical_alignment: center; }
-                                    Text { text: sys_kernel != "" ? sys_kernel : kernel; color: Theme.text_main; horizontal_stretch: 1; vertical_alignment: center; }
-                                }
-                                HorizontalBox {
-                                    spacing: 8px; alignment: start;
-                                    VerticalLayout { alignment: center; IconDisplay { icon: IconSet.ShieldCheck; size: 15px; stroke: Theme.success; } }
-                                    Text { text: "Daemon Socket:"; color: Theme.text_muted; width: 140px; vertical_alignment: center; }
-                                    Text { text: "/run/capeit/capeit.sock"; color: Theme.success; horizontal_stretch: 1; vertical_alignment: center; }
+
+                                // Full-width Daemon Socket row
+                                Card {
+                                    height: 58px;
+                                    HorizontalLayout {
+                                        padding_left: 14px;
+                                        padding_right: 14px;
+                                        spacing: 12px;
+                                        VerticalLayout {
+                                            alignment: center;
+                                            IconDisplay {
+                                                icon: is_connected ? IconSet.ShieldCheck : IconSet.ShieldAlert;
+                                                size: 16px;
+                                                stroke: is_connected ? Theme.success : Theme.error;
+                                            }
+                                        }
+                                        VerticalLayout {
+                                            alignment: center;
+                                            spacing: 3px;
+                                            horizontal_stretch: 1;
+                                            Text { text: "Daemon Socket"; color: Theme.text_muted; font_size: 11px; font_weight: 600; }
+                                            Text {
+                                                text: "/run/capeit/capeit.sock";
+                                                color: is_connected ? Theme.success : Theme.error;
+                                                font_size: 12px;
+                                                font_weight: 600;
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -2144,18 +2348,37 @@ export component AppWindow inherits Window {
                         // Full Raw inxi Output
                         HubCard {
                             title: "Technical Inxi Report";
-                            height: 320px;
-                            VerticalBox {
-                                padding: 0; spacing: 8px;
-                                ScrollView {
-                                    vertical_stretch: 1;
-                                    VerticalBox {
-                                        padding: 8px;
-                                        Text {
-                                            text: root.sys_raw_info;
-                                            color: Theme.text_main;
-                                            font_size: 11px;
-                                            wrap: word-wrap;
+                            VerticalLayout {
+                                if !diagnostics_loaded : Rectangle {
+                                    height: 84px;
+                                    background: Theme.bg_input;
+                                    border_width: 1px;
+                                    border_color: Theme.border_color;
+                                    border_radius: Theme.radius;
+                                    Text {
+                                        text: "Click 'Fetch System Info' above to generate the full inxi -Fxz report.";
+                                        color: Theme.text_muted;
+                                        font_size: 12px;
+                                        horizontal_alignment: center;
+                                        vertical_alignment: center;
+                                    }
+                                }
+                                if diagnostics_loaded : Rectangle {
+                                    height: 280px;
+                                    background: Theme.bg_input;
+                                    border_width: 1px;
+                                    border_color: Theme.border_color;
+                                    border_radius: Theme.radius;
+                                    ScrollView {
+                                        VerticalLayout {
+                                            padding: 12px;
+                                            alignment: start;
+                                            Text {
+                                                text: root.sys_raw_info;
+                                                color: Theme.text_main;
+                                                font_size: 11px;
+                                                wrap: word-wrap;
+                                            }
                                         }
                                     }
                                 }
@@ -2167,87 +2390,209 @@ export component AppWindow inherits Window {
                 // ==========================================================
                 // PAGE 6: ABOUT
                 // ==========================================================
-                if active_side == 6 : VerticalLayout {
-                    spacing: 16px;
-                    alignment: start;
+                if active_side == 6 : ScrollView {
+                    vertical_stretch: 1;
+                    VerticalLayout {
+                        spacing: 16px;
+                        padding_bottom: 24px;
+                        alignment: start;
 
-                    HubCard {
-                        title: "About CapeIt";
-                        VerticalBox {
-                            padding: 24px; spacing: 22px;
-                            alignment: center;
-
-                            VerticalBox {
-                                spacing: 10px;
-                                alignment: center;
-                                Rectangle {
-                                    width: 72px;
-                                    height: 72px;
-                                    background: Theme.accent_glow;
-                                    border_width: 1px;
-                                    border_color: Theme.accent_border;
-                                    border_radius: Theme.radius;
-                                    HorizontalLayout {
+                        // Hero Card
+                        Card {
+                            HorizontalLayout {
+                                padding: 20px;
+                                spacing: 18px;
+                                alignment: space-between;
+                                HorizontalLayout {
+                                    spacing: 16px;
+                                    alignment: start;
+                                    Rectangle {
+                                        width: 72px;
+                                        height: 72px;
+                                        background: Theme.bg_elevated;
+                                        border_width: 1px;
+                                        border_color: Theme.accent_border;
+                                        border_radius: Theme.radius;
+                                        HorizontalLayout {
+                                            alignment: center;
+                                            VerticalLayout {
+                                                alignment: center;
+                                                Image {
+                                                    source: @image-url("logo.svg");
+                                                    width: 48px;
+                                                    height: 48px;
+                                                }
+                                            }
+                                        }
+                                    }
+                                    VerticalLayout {
                                         alignment: center;
-                                        Image {
-                                            source: @image-url("logo.svg");
-                                            width: 48px; height: 48px;
+                                        spacing: 6px;
+                                        HorizontalLayout {
+                                            spacing: 10px;
+                                            alignment: start;
+                                            Text {
+                                                text: "CapeIt";
+                                                font_size: 22px;
+                                                font_weight: 800;
+                                                color: Theme.text_main;
+                                                vertical_alignment: center;
+                                            }
+                                            VerticalLayout {
+                                                alignment: center;
+                                                Badge {
+                                                    text: "v1.0.0";
+                                                    badge_color: Theme.accent_border;
+                                                    badge_bg: Theme.accent_glow;
+                                                    text_color: Theme.accent_red;
+                                                }
+                                            }
+                                        }
+                                        Text {
+                                            text: "Modern Linux hardware, power & thermal management suite";
+                                            color: Theme.text_muted;
+                                            font_size: 12px;
                                         }
                                     }
                                 }
-                                Text { text: "CapeIt"; font_size: 28px; font_weight: 900; color: Theme.text_main; }
-                                Text { text: "Modern Linux hardware & thermal management suite"; color: Theme.text_muted; font_size: 13px; }
+                                VerticalLayout {
+                                    alignment: center;
+                                    IconButton {
+                                        primary: true;
+                                        width: 175px;
+                                        clicked => { root.open_link("https://github.com/rmia46/capeit") }
+                                        HorizontalLayout {
+                                            spacing: 8px;
+                                            alignment: center;
+                                            VerticalLayout {
+                                                alignment: center;
+                                                IconDisplay { icon: IconSet.Info; size: 14px; stroke: Theme.bg_deep; }
+                                            }
+                                            Text {
+                                                text: "GitHub Repository";
+                                                color: Theme.bg_deep;
+                                                font_size: 11px;
+                                                font_weight: 700;
+                                                vertical_alignment: center;
+                                            }
+                                        }
+                                    }
+                                }
                             }
+                        }
 
-                            Rectangle { height: 1px; background: Theme.border_color; width: 100%; }
-
-                            HorizontalBox {
-                                alignment: center; spacing: 36px;
-                                VerticalBox {
-                                    alignment: center; spacing: 4px;
+                        // 4-Tile Metadata Row
+                        HorizontalLayout {
+                            spacing: 14px;
+                            Card {
+                                horizontal_stretch: 1;
+                                height: 74px;
+                                VerticalLayout {
+                                    padding_left: 16px;
+                                    padding_right: 16px;
+                                    alignment: center;
+                                    spacing: 4px;
                                     Text { text: "Version"; color: Theme.text_muted; font_size: 11px; font_weight: 600; }
                                     Text { text: "1.0.0"; color: Theme.text_main; font_size: 15px; font_weight: 700; }
                                 }
-                                VerticalBox {
-                                    alignment: center; spacing: 4px;
+                            }
+                            Card {
+                                horizontal_stretch: 1;
+                                height: 74px;
+                                VerticalLayout {
+                                    padding_left: 16px;
+                                    padding_right: 16px;
+                                    alignment: center;
+                                    spacing: 4px;
                                     Text { text: "Author"; color: Theme.text_muted; font_size: 11px; font_weight: 600; }
                                     Text { text: "Roman Mia"; color: Theme.text_main; font_size: 15px; font_weight: 700; }
                                 }
-                                VerticalBox {
-                                    alignment: center; spacing: 4px;
+                            }
+                            Card {
+                                horizontal_stretch: 1;
+                                height: 74px;
+                                VerticalLayout {
+                                    padding_left: 16px;
+                                    padding_right: 16px;
+                                    alignment: center;
+                                    spacing: 4px;
                                     Text { text: "License"; color: Theme.text_muted; font_size: 11px; font_weight: 600; }
                                     Text { text: "MIT / Apache-2.0"; color: Theme.text_main; font_size: 15px; font_weight: 700; }
                                 }
-                                VerticalBox {
-                                    alignment: center; spacing: 4px;
-                                    Text { text: "Architecture"; color: Theme.text_muted; font_size: 11px; font_weight: 600; }
+                            }
+                            Card {
+                                horizontal_stretch: 1;
+                                height: 74px;
+                                VerticalLayout {
+                                    padding_left: 16px;
+                                    padding_right: 16px;
+                                    alignment: center;
+                                    spacing: 4px;
+                                    Text { text: "Stack"; color: Theme.text_muted; font_size: 11px; font_weight: 600; }
                                     Text { text: "Rust + Slint Native UI"; color: Theme.text_main; font_size: 15px; font_weight: 700; }
                                 }
                             }
+                        }
 
-                            Rectangle { height: 1px; background: Theme.border_color; width: 100%; }
-
-                            VerticalBox {
-                                alignment: center; spacing: 8px;
-                                Text { text: "Open Source Repository"; color: Theme.text_muted; font_size: 11px; font_weight: 600; }
-                                Rectangle {
-                                    background: link_touch.has-hover ? Theme.bg_elevated : Theme.bg_surface;
-                                    border_radius: Theme.radius; border_width: 1px; border_color: Theme.accent_border;
-                                    height: 38px; width: 320px;
-                                    animate background { duration: 150ms; }
-                                    HorizontalBox {
-                                        padding: 8px; spacing: 8px; alignment: center;
-                                        VerticalLayout { alignment: center; IconDisplay { icon: IconSet.Info; size: 16px; stroke: Theme.accent_red; } }
-                                        Text { text: "github.com/rmia46/capeit"; color: Theme.text_main; font_weight: 700; font_size: 13px; vertical_alignment: center; }
+                        // Architecture Overview
+                        HubCard {
+                            title: "System Architecture";
+                            HorizontalLayout {
+                                spacing: 12px;
+                                Card {
+                                    horizontal_stretch: 1;
+                                    height: 76px;
+                                    VerticalLayout {
+                                        padding_left: 14px;
+                                        padding_right: 14px;
+                                        alignment: center;
+                                        spacing: 4px;
+                                        Text { text: "capeitd"; color: Theme.accent_red; font_size: 13px; font_weight: 700; }
+                                        Text {
+                                            text: "Root systemd daemon over Unix Domain Socket (/run/capeit/capeit.sock)";
+                                            color: Theme.text_muted;
+                                            font_size: 11px;
+                                            wrap: word-wrap;
+                                        }
                                     }
-                                    link_touch := TouchArea {
-                                        clicked => { root.open_link("https://github.com/rmia46/capeit") }
+                                }
+                                Card {
+                                    horizontal_stretch: 1;
+                                    height: 76px;
+                                    VerticalLayout {
+                                        padding_left: 14px;
+                                        padding_right: 14px;
+                                        alignment: center;
+                                        spacing: 4px;
+                                        Text { text: "capeit-hw"; color: Theme.accent_red; font_size: 13px; font_weight: 700; }
+                                        Text {
+                                            text: "Native sysfs, RAPL, NVML & ACPI platform_profile providers";
+                                            color: Theme.text_muted;
+                                            font_size: 11px;
+                                            wrap: word-wrap;
+                                        }
+                                    }
+                                }
+                                Card {
+                                    horizontal_stretch: 1;
+                                    height: 76px;
+                                    VerticalLayout {
+                                        padding_left: 14px;
+                                        padding_right: 14px;
+                                        alignment: center;
+                                        spacing: 4px;
+                                        Text { text: "capeit-gui"; color: Theme.accent_red; font_size: 13px; font_weight: 700; }
+                                        Text {
+                                            text: "Low-overhead native Slint desktop client";
+                                            color: Theme.text_muted;
+                                            font_size: 11px;
+                                            wrap: word-wrap;
+                                        }
                                     }
                                 }
                             }
                         }
                     }
-                    Rectangle { vertical_stretch: 1; }
                 }
             }
         }
