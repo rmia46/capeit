@@ -179,7 +179,7 @@ export component AppWindow inherits Window {
         // Disconnected Reconnection Banner
         if !is_connected : Rectangle {
             height: 38px;
-            background: #B32635;
+            background: Theme.error;
             HorizontalBox {
                 alignment: center;
                 spacing: 8px;
@@ -368,12 +368,12 @@ export component AppWindow inherits Window {
                         // Throttled / Optimal Badge
                         StatusPill {
                             text: is_throttled ? "Throttled" : "Optimal";
-                            text_color: is_throttled ? Theme.accent_red : Theme.success;
-                            pill_background: is_throttled ? Theme.accent_glow : #0E2319;
-                            pill_border: is_throttled ? Theme.accent_red : #1B3828;
+                            text_color: is_throttled ? Theme.error : Theme.success;
+                            pill_background: is_throttled ? #2D171B : #11281D;
+                            pill_border: is_throttled ? Theme.error : #1E4D36;
                             IconDisplay {
                                 icon: is_throttled ? IconSet.ShieldAlert : IconSet.ShieldCheck;
-                                stroke: is_throttled ? Theme.accent_red : Theme.success;
+                                stroke: is_throttled ? Theme.error : Theme.success;
                                 size: 13px;
                             }
                         }
@@ -415,7 +415,7 @@ export component AppWindow inherits Window {
                                     label: "Package Temperature";
                                     value: "\{round(cpu_temp)}°C";
                                     progress: cpu_temp / 100.0;
-                                    bar_color: cpu_temp < 65 ? #38BDF8 : (cpu_temp < 82 ? #F59E0B : #D6394A);
+                                    bar_color: cpu_temp < 65 ? Theme.accent_red : (cpu_temp < 82 ? Theme.warning : Theme.error);
                                     IconDisplay { icon: IconSet.Thermometer; stroke: Theme.text_muted; size: 14px; }
                                 }
                                 MiniStat {
@@ -479,7 +479,7 @@ export component AppWindow inherits Window {
                                         label: "Core Temperature";
                                         value: "\{round(gpu_temp)}°C";
                                         progress: gpu_temp / 100.0;
-                                        bar_color: gpu_temp < 65 ? #38BDF8 : (gpu_temp < 80 ? #F59E0B : #D6394A);
+                                        bar_color: gpu_temp < 65 ? Theme.accent_red : (gpu_temp < 82 ? Theme.warning : Theme.error);
                                         IconDisplay { icon: IconSet.Thermometer; stroke: Theme.text_muted; size: 14px; }
                                     }
                                     MiniStat {
@@ -991,9 +991,9 @@ export component AppWindow inherits Window {
                                         alignment: center; spacing: 4px;
                                         Badge {
                                             text: is_throttled ? "Throttled" : "Optimal";
-                                            badge_color: is_throttled ? Theme.accent_red : #1B3828;
-                                            badge_bg: is_throttled ? Theme.accent_glow : #0E2319;
-                                            text_color: is_throttled ? Theme.accent_red : Theme.success;
+                                            badge_color: is_throttled ? Theme.error : #1E4D36;
+                                            badge_bg: is_throttled ? #2D171B : #11281D;
+                                            text_color: is_throttled ? Theme.error : Theme.success;
                                         }
                                         Text { text: "Headroom"; font_size: 10px; color: Theme.text_dim; horizontal_alignment: center; }
                                     }
@@ -1060,7 +1060,7 @@ export component AppWindow inherits Window {
                                 // Coordinate Plot Area
                                 Rectangle {
                                     height: 250px;
-                                    background: #0E1117;
+                                    background: #111317;
                                     border_radius: Theme.radius;
                                     border_width: 1px;
                                     border_color: Theme.border_color;
@@ -1084,17 +1084,17 @@ export component AppWindow inherits Window {
                                         clip: true;
 
                                         // Horizontal Grid lines
-                                        Rectangle { y: 0; width: parent.width; height: 1px; background: #1B222E; }
-                                        Rectangle { y: parent.height * 0.25; width: parent.width; height: 1px; background: #1B222E; }
-                                        Rectangle { y: parent.height * 0.50; width: parent.width; height: 1px; background: #1B222E; }
-                                        Rectangle { y: parent.height * 0.75; width: parent.width; height: 1px; background: #1B222E; }
-                                        Rectangle { y: parent.height - 1px; width: parent.width; height: 1px; background: #273042; }
+                                        Rectangle { y: 0; width: parent.width; height: 1px; background: #222630; }
+                                        Rectangle { y: parent.height * 0.25; width: parent.width; height: 1px; background: #222630; }
+                                        Rectangle { y: parent.height * 0.50; width: parent.width; height: 1px; background: #222630; }
+                                        Rectangle { y: parent.height * 0.75; width: parent.width; height: 1px; background: #222630; }
+                                        Rectangle { y: parent.height - 1px; width: parent.width; height: 1px; background: #323846; }
 
                                         // Vertical Grid lines
-                                        Rectangle { x: parent.width * (45.0 - 30.0) / 70.0; y: 0; width: 1px; height: parent.height; background: #1B222E; }
-                                        Rectangle { x: parent.width * (60.0 - 30.0) / 70.0; y: 0; width: 1px; height: parent.height; background: #1B222E; }
-                                        Rectangle { x: parent.width * (75.0 - 30.0) / 70.0; y: 0; width: 1px; height: parent.height; background: #1B222E; }
-                                        Rectangle { x: parent.width * (90.0 - 30.0) / 70.0; y: 0; width: 1px; height: parent.height; background: #1B222E; }
+                                        Rectangle { x: parent.width * (45.0 - 30.0) / 70.0; y: 0; width: 1px; height: parent.height; background: #222630; }
+                                        Rectangle { x: parent.width * (60.0 - 30.0) / 70.0; y: 0; width: 1px; height: parent.height; background: #222630; }
+                                        Rectangle { x: parent.width * (75.0 - 30.0) / 70.0; y: 0; width: 1px; height: parent.height; background: #222630; }
+                                        Rectangle { x: parent.width * (90.0 - 30.0) / 70.0; y: 0; width: 1px; height: parent.height; background: #222630; }
 
                                         // Subtle Gradient Area Under Curve
                                         if root.fan_curve_points.length > 0 : Path {
@@ -1104,7 +1104,7 @@ export component AppWindow inherits Window {
                                             viewbox-y: 0;
                                             viewbox-width: Math.max(1.0, graph_canvas.width / 1px);
                                             viewbox-height: Math.max(1.0, graph_canvas.height / 1px);
-                                            fill: @linear-gradient(180deg, #D6394A28 0%, #D6394A00 100%);
+                                            fill: @linear-gradient(180deg, #2BB5A82C 0%, #2BB5A800 100%);
                                             stroke: transparent;
 
                                             MoveTo {
@@ -1233,7 +1233,7 @@ export component AppWindow inherits Window {
                                             x: graph_canvas.width * Math.max(0.0, Math.min(1.0, (root.active_sensor_temp - 30.0) / 70.0));
                                             width: 1px;
                                             height: parent.height;
-                                            background: #D6394A88;
+                                            background: #E5993B99;
                                         }
                                     }
 
@@ -1325,10 +1325,10 @@ export component AppWindow inherits Window {
 
                                 // Validation Banner
                                 Rectangle {
-                                    background: root.curve_is_valid ? #0E2319 : #2C1418;
+                                    background: root.curve_is_valid ? #11281D : #2D171B;
                                     border_radius: Theme.radius_sm;
                                     border_width: 1px;
-                                    border_color: root.curve_is_valid ? Theme.success : Theme.accent_red;
+                                    border_color: root.curve_is_valid ? Theme.success : Theme.error;
                                     min-height: 32px;
                                     HorizontalLayout {
                                         padding_left: 12px; padding_right: 12px; spacing: 8px;
@@ -1337,7 +1337,7 @@ export component AppWindow inherits Window {
                                             alignment: center;
                                             IconDisplay {
                                                 icon: root.curve_is_valid ? IconSet.Check : IconSet.ShieldAlert;
-                                                stroke: root.curve_is_valid ? Theme.success : Theme.accent_red;
+                                                stroke: root.curve_is_valid ? Theme.success : Theme.error;
                                                 size: 15px;
                                             }
                                         }
@@ -1347,7 +1347,7 @@ export component AppWindow inherits Window {
                                                 : root.curve_validation_msg;
                                             font_size: 11px;
                                             font_weight: 600;
-                                            color: root.curve_is_valid ? Theme.success : Theme.accent_red;
+                                            color: root.curve_is_valid ? Theme.success : Theme.error;
                                             vertical_alignment: center;
                                         }
                                     }
@@ -1484,7 +1484,7 @@ export component AppWindow inherits Window {
                                                         text: "Delete Point";
                                                         font_size: 11px;
                                                         font_weight: 700;
-                                                        color: root.fan_curve_points.length > 2 ? Theme.accent_red : Theme.text_dim;
+                                                        color: root.fan_curve_points.length > 2 ? Theme.error : Theme.text_dim;
                                                         vertical_alignment: center;
                                                     }
                                                 }
@@ -2294,7 +2294,7 @@ export component AppWindow inherits Window {
                         }
 
                         if modal_error != "" : Rectangle {
-                            background: #2C1418;
+                            background: #2D171B;
                             border_width: 1px;
                             border_color: Theme.error;
                             border_radius: Theme.radius_sm;
@@ -2302,7 +2302,7 @@ export component AppWindow inherits Window {
                             HorizontalBox {
                                 padding-left: 10px; padding-right: 10px; spacing: 6px; alignment: start;
                                 VerticalLayout { alignment: center; IconDisplay { icon: IconSet.ShieldAlert; stroke: Theme.error; size: 14px; } }
-                                Text { text: modal_error; color: Theme.accent_crimson; font_size: 11px; font_weight: 600; vertical_alignment: center; }
+                                Text { text: modal_error; color: Theme.error; font_size: 11px; font_weight: 600; vertical_alignment: center; }
                             }
                         }
 
