@@ -89,6 +89,13 @@ export component AppWindow inherits Window {
     // Navigation & UI State
     in-out property <int> active_side: 0;
     property <bool> show_create_modal: false;
+    property <bool> show_confirm_modal: false;
+    property <string> confirm_action_type: "";
+    property <string> confirm_target_name: "";
+    property <int> confirm_point_idx: -1;
+    property <string> confirm_title: "";
+    property <string> confirm_message: "";
+    property <string> confirm_btn_text: "Confirm";
     property <bool> is_editing: false;
     property <string> current_name: "";
     property <string> current_desc: "";
@@ -835,7 +842,15 @@ export component AppWindow inherits Window {
                                                 }
                                                 if !p.is_system : IconButton {
                                                     icon_color: Theme.error;
-                                                    clicked => { root.delete_profile(p.name) }
+                                                    clicked => {
+                                                        confirm_action_type = "delete_profile";
+                                                        confirm_target_name = p.name;
+                                                        confirm_point_idx = -1;
+                                                        confirm_title = "Delete Hardware Profile";
+                                                        confirm_message = "Are you sure you want to permanently delete '" + p.name + "'? This action cannot be undone.";
+                                                        confirm_btn_text = "Delete Profile";
+                                                        show_confirm_modal = true;
+                                                    }
                                                     IconDisplay { icon: IconSet.Trash2; stroke: Theme.error; size: 15px; }
                                                 }
                                                 }
@@ -1478,7 +1493,15 @@ export component AppWindow inherits Window {
                                                     enabled: root.fan_curve_points.length > 2;
                                                     width: 130px;
                                                     height: 32px;
-                                                    clicked => { root.delete_curve_point(root.selected_point_idx); }
+                                                    clicked => {
+                                                        confirm_action_type = "delete_curve_point";
+                                                        confirm_target_name = "";
+                                                        confirm_point_idx = root.selected_point_idx;
+                                                        confirm_title = "Delete Control Point";
+                                                        confirm_message = "Remove Point " + (root.selected_point_idx + 1) + " (" + round(root.selected_temp) + "°C → " + round(root.selected_speed) + "%) from the active fan curve?";
+                                                        confirm_btn_text = "Delete Point";
+                                                        show_confirm_modal = true;
+                                                    }
                                                     Text {
                                                         text: "Delete Point";
                                                         font_size: 11px;
@@ -2600,11 +2623,129 @@ export component AppWindow inherits Window {
 
     // Toast Feedback Overlay
     if show_toast : Rectangle {
-        x: (parent.width - 360px) / 2;
+        x: (parent.width - 400px) / 2;
         y: parent.height - 44px - 24px;
-        width: 360px;
+        width: 400px;
         height: 44px;
         Toast { text: toast_msg; is_error: toast_is_error; }
+    }
+
+    // Confirmation Modal for Destructive Operations
+    if show_confirm_modal : Modal {
+        VerticalLayout {
+            alignment: center;
+            HorizontalLayout {
+                alignment: center;
+                Card {
+                    width: 440px;
+                    background: Theme.bg_surface;
+                    border_color: Theme.error;
+                    VerticalLayout {
+                        padding: 22px;
+                        spacing: 16px;
+                        alignment: start;
+
+                        HorizontalLayout {
+                            spacing: 12px;
+                            alignment: start;
+                            VerticalLayout {
+                                alignment: center;
+                                Rectangle {
+                                    width: 36px;
+                                    height: 36px;
+                                    border_radius: Theme.radius;
+                                    background: #2D171B;
+                                    border_width: 1px;
+                                    border_color: Theme.error;
+                                    HorizontalLayout {
+                                        alignment: center;
+                                        VerticalLayout {
+                                            alignment: center;
+                                            IconDisplay { icon: IconSet.ShieldAlert; stroke: Theme.error; size: 18px; }
+                                        }
+                                    }
+                                }
+                            }
+                            VerticalLayout {
+                                alignment: center;
+                                spacing: 2px;
+                                horizontal_stretch: 1;
+                                Text {
+                                    text: confirm_title;
+                                    font_size: 15px;
+                                    font_weight: 800;
+                                    color: Theme.text_main;
+                                }
+                                Text {
+                                    text: "Confirm destructive action";
+                                    font_size: 11px;
+                                    color: Theme.text_muted;
+                                }
+                            }
+                        }
+
+                        Text {
+                            text: confirm_message;
+                            font_size: 12px;
+                            color: Theme.text_muted;
+                            wrap: word-wrap;
+                        }
+
+                        HorizontalLayout {
+                            spacing: 10px;
+                            alignment: end;
+                            IconButton {
+                                width: 100px;
+                                height: 34px;
+                                clicked => { show_confirm_modal = false; }
+                                Text {
+                                    text: "Cancel";
+                                    font_size: 11px;
+                                    font_weight: 600;
+                                    color: Theme.text_main;
+                                    vertical_alignment: center;
+                                }
+                            }
+                            Rectangle {
+                                width: 140px;
+                                height: 34px;
+                                border_radius: Theme.radius;
+                                background: confirm_touch.pressed ? #B53D49 : (confirm_touch.has-hover ? #EA6471 : Theme.error);
+                                border_width: 1px;
+                                border_color: Theme.error;
+
+                                confirm_touch := TouchArea {
+                                    clicked => {
+                                        if confirm_action_type == "delete_profile" {
+                                            root.delete_profile(confirm_target_name);
+                                        } else if confirm_action_type == "delete_curve_point" {
+                                            root.delete_curve_point(confirm_point_idx);
+                                        }
+                                        show_confirm_modal = false;
+                                    }
+                                }
+
+                                VerticalLayout {
+                                    alignment: center;
+                                    HorizontalLayout {
+                                        alignment: center;
+                                        spacing: 6px;
+                                        VerticalLayout { alignment: center; IconDisplay { icon: IconSet.Trash2; stroke: #FFFFFF; size: 14px; } }
+                                        Text {
+                                            text: confirm_btn_text;
+                                            font_size: 11px;
+                                            font_weight: 700;
+                                            color: #FFFFFF;
+                                            vertical_alignment: center;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 
     // Create / Edit Profile Modal
