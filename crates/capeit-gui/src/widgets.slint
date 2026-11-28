@@ -21,21 +21,23 @@ export component CyberHubCard inherits Rectangle {
     animate background { duration: 150ms; easing: ease-out; }
     animate border_color { duration: 150ms; easing: ease-out; }
 
-    VerticalBox {
+    VerticalLayout {
         padding: 16px;
         spacing: 12px;
-        HorizontalBox {
-            padding: 0;
+        alignment: start;
+        HorizontalLayout {
             spacing: 8px;
             alignment: start;
             // Crimson accent indicator pill
-            Rectangle {
-                width: 3px;
-                height: 14px;
-                background: root.alert ? Theme.error : Theme.accent_red;
-                border_radius: 2px;
-                y: (parent.height - self.height) / 2;
-                animate background { duration: 150ms; }
+            VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    width: 3px;
+                    height: 14px;
+                    background: root.alert ? Theme.error : Theme.accent_red;
+                    border_radius: 2px;
+                    animate background { duration: 150ms; }
+                }
             }
             Text {
                 text: root.title;
@@ -180,17 +182,21 @@ export component TabBtn inherits Rectangle {
         }
     ]
 
-    HorizontalBox {
-        padding: 0;
+    VerticalLayout {
         alignment: center;
-        Text {
-            text: root.text;
-            color: root.active ? Theme.text_main : Theme.text_muted;
-            font_weight: root.active ? 700 : 500;
-            font_size: 12px;
-            horizontal_alignment: center;
-            vertical_alignment: center;
-            animate color { duration: 150ms; }
+        HorizontalLayout {
+            padding_left: 14px;
+            padding_right: 14px;
+            alignment: center;
+            Text {
+                text: root.text;
+                color: root.active ? Theme.text_main : Theme.text_muted;
+                font_weight: root.active ? 700 : 500;
+                font_size: 12px;
+                horizontal_alignment: center;
+                vertical_alignment: center;
+                animate color { duration: 150ms; }
+            }
         }
     }
 }
@@ -348,18 +354,19 @@ export component Badge inherits Rectangle {
     border_width: 1px;
     border_color: root.badge_color;
 
-    HorizontalBox {
-        padding_left: 8px;
-        padding_right: 8px;
-        padding_top: 2px;
-        padding_bottom: 2px;
+    VerticalLayout {
         alignment: center;
-        Text {
-            text: root.text;
-            color: root.text_color;
-            font_size: 11px;
-            font_weight: 700;
-            vertical_alignment: center;
+        HorizontalLayout {
+            padding_left: 8px;
+            padding_right: 8px;
+            alignment: center;
+            Text {
+                text: root.text;
+                color: root.text_color;
+                font_size: 11px;
+                font_weight: 700;
+                vertical_alignment: center;
+            }
         }
     }
 }

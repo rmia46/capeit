@@ -106,6 +106,28 @@ impl FanCurveManager {
             .collect()
     }
 
+    /// Generates SVG `(line_path, area_path)` strings in a `0..70` x `0..100` viewbox
+    /// covering 30°C–100°C (X) and 100%–0% (Y, top-down).
+    pub fn svg_paths(&self) -> (String, String) {
+        if self.points.is_empty() {
+            return (String::new(), String::new());
+        }
+
+        let first_y = (100.0 - f32::from(self.points[0].speed_pct)).clamp(0.0, 100.0);
+        let last_y = (100.0 - f32::from(self.points[self.points.len() - 1].speed_pct)).clamp(0.0, 100.0);
+
+        let mut line = format!("M 0 {first_y:.2}");
+        for pt in &self.points {
+            let x = (pt.temp_c - 30.0).clamp(0.0, 70.0);
+            let y = (100.0 - f32::from(pt.speed_pct)).clamp(0.0, 100.0);
+            line.push_str(&format!(" L {x:.2} {y:.2}"));
+        }
+        line.push_str(&format!(" L 70 {last_y:.2}"));
+
+        let area = format!("{line} L 70 100 L 0 100 Z");
+        (line, area)
+    }
+
     /// Finds closest point index to a given (temp, speed) coordinate within hit threshold.
     pub fn find_closest_point(&self, temp: f32, speed: f32) -> Option<usize> {
         let mut closest = None;
@@ -373,6 +395,17 @@ mod tests {
         for h in heights {
             assert!((0.0..=1.0).contains(&h));
         }
+    }
+
+    #[test]
+    fn test_svg_paths_generation() {
+        let mgr = FanCurveManager::new();
+        let (line, area) = mgr.svg_paths();
+        assert!(line.starts_with("M 0 75.00"));
+        assert!(line.contains("L 5.00 75.00"));
+        assert!(line.ends_with("L 70 0.00"));
+        assert!(area.starts_with(&line));
+        assert!(area.ends_with("L 70 100 L 0 100 Z"));
     }
 
     #[test]

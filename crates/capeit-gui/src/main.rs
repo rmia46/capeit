@@ -873,8 +873,9 @@ fn sync_fan_curve_to_ui(ui: &AppWindow, mgr: &FanCurveManager) {
         ui.set_selected_speed_text(format!("{}", pt.speed_pct).into());
     }
 
-    let heights = mgr.column_heights();
-    ui.set_curve_column_heights(Rc::new(VecModel::from(heights)).into());
+    let (line_path, area_path) = mgr.svg_paths();
+    ui.set_curve_line_path(line_path.into());
+    ui.set_curve_area_path(area_path.into());
 
     match mgr.validate() {
         Ok(()) => {
