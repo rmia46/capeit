@@ -1,5 +1,4 @@
 use serde::{Deserialize, Serialize};
-use std::process::Command as StdCommand;
 use tracing::warn;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -187,8 +186,8 @@ pub async fn fetch_inxi_data() -> InxiData {
     }
 }
 
-/// Checks whether any conflicting power management services are running.
-pub fn check_service_conflicts() -> String {
+/// Checks whether any conflicting power management services are running concurrently.
+pub async fn check_service_conflicts() -> Vec<(String, bool)> {
     let conflicting_services = [
         "tlp.service",
         "power-profiles-daemon.service",
@@ -196,15 +195,27 @@ pub fn check_service_conflicts() -> String {
         "tuned.service",
     ];
 
-    let mut active = Vec::new();
-    for s in &conflicting_services {
-        if let Ok(out) = StdCommand::new("systemctl").args(["is-active", s]).output() {
-            let status = String::from_utf8_lossy(&out.stdout).trim().to_string();
-            if status == "active" {
-                active.push(*s);
-            }
-        }
-    }
+    let checks = conflicting_services.into_iter().map(|s| async move {
+        let is_active = match tokio::process::Command::new("systemctl")
+            .args(["is-active", s])
+            .output()
+            .await
+        {
+            Ok(out) => String::from_utf8_lossy(&out.stdout).trim() == "active",
+            Err(_) => false,
+        };
+        (s.to_string(), is_active)
+    });
+
+    futures::future::join_all(checks).await
+}
+
+/// Formats service conflict check results into a human-readable status message.
+pub fn format_service_conflicts(conflicts: &[(String, bool)]) -> String {
+    let active: Vec<&str> = conflicts
+        .iter()
+        .filter_map(|(name, is_active)| is_active.then_some(name.as_str()))
+        .collect();
 
     if active.is_empty() {
         "Optimal: No conflicting background power daemons (TLP, PPD, auto-cpufreq) detected."

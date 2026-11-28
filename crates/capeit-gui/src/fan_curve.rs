@@ -87,13 +87,36 @@ impl FanCurveManager {
         FanCurve::validate_points(&self.points)
     }
 
-    /// Computes piecewise linear interpolation of fan speed for a given temperature.
+    /// Computes piecewise linear interpolation of fan speed for a given temperature
+    /// directly over `&self.points` without heap allocation.
     pub fn interpolate_speed(&self, temp_c: f32) -> u8 {
-        if self.points.is_empty() {
+        let Some(first) = self.points.first() else {
             return 0;
+        };
+        if temp_c <= first.temp_c {
+            return first.speed_pct.min(100);
         }
-        let temp_curve = FanCurve::new("preview", &self.sensor_source, self.points.clone(), 2.0);
-        temp_curve.interpolate_speed(temp_c)
+        let last = self.points.last().unwrap();
+        if temp_c >= last.temp_c {
+            return last.speed_pct.min(100);
+        }
+
+        for pair in self.points.windows(2) {
+            let p1 = &pair[0];
+            let p2 = &pair[1];
+            if temp_c >= p1.temp_c && temp_c <= p2.temp_c {
+                let range = p2.temp_c - p1.temp_c;
+                if range <= 0.001 {
+                    return p1.speed_pct.min(100);
+                }
+                let ratio = (temp_c - p1.temp_c) / range;
+                let speed =
+                    f32::from(p1.speed_pct) + ratio * (f32::from(p2.speed_pct) - f32::from(p1.speed_pct));
+                return (speed.round() as u8).min(100);
+            }
+        }
+
+        first.speed_pct.min(100)
     }
 
     /// Returns normalized heights (0.0 to 1.0) for 36 columns across 30°C to 100°C (2°C increments).

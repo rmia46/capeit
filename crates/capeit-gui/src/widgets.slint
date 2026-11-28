@@ -7,8 +7,6 @@ export component CyberCard inherits Rectangle {
     border_radius: Theme.radius;
     border_width: 1px;
     border_color: Theme.border_color;
-    animate background { duration: 150ms; easing: ease-out; }
-    animate border_color { duration: 150ms; easing: ease-out; }
 }
 
 export component CyberHubCard inherits Rectangle {
@@ -170,9 +168,6 @@ export component TabBtn inherits Rectangle {
     border_width: 1px;
     border_color: root.active ? Theme.accent_red : Theme.border_color;
 
-    animate background { duration: 150ms; easing: ease-out; }
-    animate border_color { duration: 150ms; easing: ease-out; }
-
     touch := TouchArea { clicked => { root.clicked() } }
 
     states [
@@ -195,7 +190,6 @@ export component TabBtn inherits Rectangle {
                 font_size: 12px;
                 horizontal_alignment: center;
                 vertical_alignment: center;
-                animate color { duration: 150ms; }
             }
         }
     }
@@ -392,8 +386,6 @@ export component Toast inherits Rectangle {
     border_radius: Theme.radius;
     height: 44px;
     width: 360px;
-    animate background { duration: 150ms; easing: ease-out; }
-    animate border_color { duration: 150ms; easing: ease-out; }
 
     HorizontalBox {
         padding_left: 16px;
@@ -426,8 +418,6 @@ export component HeaderBar inherits Rectangle {
     border_radius: Theme.radius;
     border_width: 1px;
     border_color: Theme.border_color;
-    animate background { duration: 150ms; easing: ease-out; }
-    animate border_color { duration: 150ms; easing: ease-out; }
 
     VerticalLayout {
         alignment: center;
@@ -446,8 +436,6 @@ export component CardBar inherits Rectangle {
     border_radius: Theme.radius;
     border_width: 1px;
     border_color: Theme.border_color;
-    animate background { duration: 150ms; easing: ease-out; }
-    animate border_color { duration: 150ms; easing: ease-out; }
 
     VerticalLayout {
         alignment: center;
@@ -519,8 +507,6 @@ export component ModePill inherits Rectangle {
     border_radius: Theme.radius_sm;
     border_width: 1px;
     border_color: root.active ? Theme.accent_red : Theme.border_color;
-    animate background { duration: 150ms; easing: ease-out; }
-    animate border_color { duration: 150ms; easing: ease-out; }
 
     touch := TouchArea {
         clicked => { root.clicked(); }
@@ -538,7 +524,6 @@ export component ModePill inherits Rectangle {
                 font_weight: 700;
                 color: root.active ? Theme.bg_deep : (touch.has-hover ? Theme.text_main : Theme.text_muted);
                 vertical_alignment: center;
-                animate color { duration: 150ms; }
             }
         }
     }

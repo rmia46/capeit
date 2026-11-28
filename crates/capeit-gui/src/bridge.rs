@@ -1,11 +1,10 @@
 use anyhow::{Context, Result};
 use futures::{SinkExt, StreamExt};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::net::UnixStream;
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, Notify};
 use tokio_util::codec::Framed;
 
 use capeit_core::profile::ProfileSet;
@@ -217,9 +216,22 @@ impl TelemetryCache {
 
     /// Compares `new_snap` with the cached snapshot and returns the field differences.
     pub fn diff(&self, new_snap: &TelemetrySnapshot) -> TelemetryDiff {
+        self.diff_with_derived(new_snap).0
+    }
+
+    /// Compares `new_snap` with the cached snapshot and returns the diff alongside derived values
+    /// so callers can avoid recomputing `calculate_average_frequency`, `extract_fan_rpms`, and `format_uptime`.
+    pub fn diff_with_derived(
+        &self,
+        new_snap: &TelemetrySnapshot,
+    ) -> (TelemetryDiff, i32, i32, i32, Option<String>) {
+        let new_avg_freq = calculate_average_frequency(&new_snap.cpu_frequencies_mhz) as i32;
+        let (new_fan_cpu, new_fan_gpu) = extract_fan_rpms(&new_snap.fan_speeds_rpm);
+
         let Some(prev) = &self.last else {
             // First snapshot: everything changed
-            return TelemetryDiff {
+            let uptime_str = format_uptime(new_snap.uptime_secs);
+            let diff = TelemetryDiff {
                 cpu_name: true,
                 cpu_usage: true,
                 cpu_temp: true,
@@ -249,13 +261,24 @@ impl TelemetryCache {
                 battery_cycle_count: true,
                 battery_charge_threshold: true,
             };
+            return (
+                diff,
+                new_avg_freq,
+                new_fan_cpu as i32,
+                new_fan_gpu as i32,
+                Some(uptime_str),
+            );
         };
 
-        let new_avg_freq = calculate_average_frequency(&new_snap.cpu_frequencies_mhz) as i32;
-        let (new_fan_cpu, new_fan_gpu) = extract_fan_rpms(&new_snap.fan_speeds_rpm);
-        let new_uptime_str = format_uptime(new_snap.uptime_secs);
+        let (uptime_changed, new_uptime_opt) = if prev.uptime_secs != new_snap.uptime_secs {
+            let formatted = format_uptime(new_snap.uptime_secs);
+            let changed = self.cached_uptime_str != formatted;
+            (changed, Some(formatted))
+        } else {
+            (false, None)
+        };
 
-        TelemetryDiff {
+        let diff = TelemetryDiff {
             cpu_name: prev.cpu_name != new_snap.cpu_name,
             cpu_usage: (prev.cpu_usage_pct - new_snap.cpu_usage_pct).abs() > 0.1,
             cpu_temp: (prev.cpu_package_temp_c - new_snap.cpu_package_temp_c).abs() > 0.1,
@@ -274,7 +297,7 @@ impl TelemetryCache {
             fan_gpu: self.cached_fan_gpu != new_fan_gpu as i32,
             ram_used: (prev.ram_used_gb - new_snap.ram_used_gb).abs() > 0.05,
             ram_total: (prev.ram_total_gb - new_snap.ram_total_gb).abs() > 0.05,
-            uptime: self.cached_uptime_str != new_uptime_str,
+            uptime: uptime_changed,
             ac_connected: prev.ac_connected != new_snap.ac_connected,
             active_profile: prev.active_profile != new_snap.active_profile,
             platform_profile: prev.platform_profile != new_snap.platform_profile,
@@ -283,35 +306,129 @@ impl TelemetryCache {
             battery_health: (prev.battery_health_pct - new_snap.battery_health_pct).abs() > 0.1,
             battery_power: (prev.battery_power_w - new_snap.battery_power_w).abs() > 0.05,
             battery_cycle_count: prev.battery_cycle_count != new_snap.battery_cycle_count,
-            battery_charge_threshold: prev.battery_charge_threshold != new_snap.battery_charge_threshold,
-        }
+            battery_charge_threshold: prev.battery_charge_threshold
+                != new_snap.battery_charge_threshold,
+        };
+
+        (
+            diff,
+            new_avg_freq,
+            new_fan_cpu as i32,
+            new_fan_gpu as i32,
+            new_uptime_opt,
+        )
+    }
+
+    /// Returns the most recently cached formatted uptime string.
+    pub fn cached_uptime_str(&self) -> &str {
+        &self.cached_uptime_str
     }
 
     /// Records `new_snap` as the latest cached snapshot and updates internal caches.
     pub fn update(&mut self, new_snap: &TelemetrySnapshot) {
-        self.cached_avg_freq = calculate_average_frequency(&new_snap.cpu_frequencies_mhz) as i32;
+        let avg_freq = calculate_average_frequency(&new_snap.cpu_frequencies_mhz) as i32;
         let (cpu_fan, gpu_fan) = extract_fan_rpms(&new_snap.fan_speeds_rpm);
-        self.cached_fan_cpu = cpu_fan as i32;
-        self.cached_fan_gpu = gpu_fan as i32;
-        self.cached_uptime_str = format_uptime(new_snap.uptime_secs);
-        self.last = Some(new_snap.clone());
+        let uptime_opt = if self.last.as_ref().map(|p| p.uptime_secs) != Some(new_snap.uptime_secs)
+        {
+            Some(format_uptime(new_snap.uptime_secs))
+        } else {
+            None
+        };
+        self.update_with_derived(
+            new_snap.clone(),
+            avg_freq,
+            cpu_fan as i32,
+            gpu_fan as i32,
+            uptime_opt,
+        );
+    }
+
+    /// Records `new_snap` by value along with precomputed derived values to avoid redundant work.
+    pub fn update_with_derived(
+        &mut self,
+        new_snap: TelemetrySnapshot,
+        avg_freq: i32,
+        fan_cpu: i32,
+        fan_gpu: i32,
+        uptime_str: Option<String>,
+    ) {
+        self.cached_avg_freq = avg_freq;
+        self.cached_fan_cpu = fan_cpu;
+        self.cached_fan_gpu = fan_gpu;
+        if let Some(uptime) = uptime_str {
+            self.cached_uptime_str = uptime;
+        }
+        self.last = Some(new_snap);
     }
 
     /// Updates cache and applies only changed fields to the Slint AppWindow instance.
     pub fn apply_diff(&mut self, ui: &AppWindow, new_snap: &TelemetrySnapshot) -> TelemetryDiff {
-        let diff = self.diff(new_snap);
+        let (diff, avg_freq, fan_cpu, fan_gpu, uptime_opt) = self.diff_with_derived(new_snap);
 
         if !diff.has_changes() {
             return diff;
         }
 
-        Self::apply_diff_to_ui(ui, new_snap, &diff);
-        self.update(new_snap);
+        self.update_with_derived(
+            new_snap.clone(),
+            avg_freq,
+            fan_cpu,
+            fan_gpu,
+            uptime_opt.clone(),
+        );
+        let uptime_str = uptime_opt.as_deref().unwrap_or(&self.cached_uptime_str);
+        Self::apply_diff_to_ui_with_derived(
+            ui,
+            new_snap,
+            &diff,
+            avg_freq,
+            fan_cpu,
+            fan_gpu,
+            uptime_str,
+        );
         diff
     }
 
     /// Static method to update UI fields based on a computed diff.
     pub fn apply_diff_to_ui(ui: &AppWindow, new_snap: &TelemetrySnapshot, diff: &TelemetryDiff) {
+        let avg_freq = if diff.cpu_clock {
+            calculate_average_frequency(&new_snap.cpu_frequencies_mhz) as i32
+        } else {
+            0
+        };
+        let (fan_cpu, fan_gpu) = if diff.fan_cpu || diff.fan_gpu {
+            let (c, g) = extract_fan_rpms(&new_snap.fan_speeds_rpm);
+            (c as i32, g as i32)
+        } else {
+            (0, 0)
+        };
+        let uptime_str = if diff.uptime {
+            format_uptime(new_snap.uptime_secs)
+        } else {
+            String::new()
+        };
+
+        Self::apply_diff_to_ui_with_derived(
+            ui,
+            new_snap,
+            diff,
+            avg_freq,
+            fan_cpu,
+            fan_gpu,
+            &uptime_str,
+        );
+    }
+
+    /// Updates UI fields using precomputed derived telemetry values.
+    pub fn apply_diff_to_ui_with_derived(
+        ui: &AppWindow,
+        new_snap: &TelemetrySnapshot,
+        diff: &TelemetryDiff,
+        avg_freq: i32,
+        fan_cpu: i32,
+        fan_gpu: i32,
+        uptime_str: &str,
+    ) {
         if diff.cpu_name {
             ui.set_cpu_name(new_snap.cpu_name.clone().into());
         }
@@ -325,7 +442,6 @@ impl TelemetryCache {
             ui.set_cpu_power_w(new_snap.cpu_package_power_w);
         }
         if diff.cpu_clock {
-            let avg_freq = calculate_average_frequency(&new_snap.cpu_frequencies_mhz) as i32;
             ui.set_cpu_clock(avg_freq);
         }
         if diff.cpu_epp {
@@ -357,14 +473,11 @@ impl TelemetryCache {
             ui.set_vram_total(new_snap.vram_total_mb as i32);
         }
 
-        if diff.fan_cpu || diff.fan_gpu {
-            let (cpu_fan, gpu_fan) = extract_fan_rpms(&new_snap.fan_speeds_rpm);
-            if diff.fan_cpu {
-                ui.set_fan_cpu_rpm(cpu_fan as i32);
-            }
-            if diff.fan_gpu {
-                ui.set_fan_gpu_rpm(gpu_fan as i32);
-            }
+        if diff.fan_cpu {
+            ui.set_fan_cpu_rpm(fan_cpu);
+        }
+        if diff.fan_gpu {
+            ui.set_fan_gpu_rpm(fan_gpu);
         }
 
         if diff.ram_used {
@@ -374,7 +487,6 @@ impl TelemetryCache {
             ui.set_ram_total(new_snap.ram_total_gb);
         }
         if diff.uptime {
-            let uptime_str = format_uptime(new_snap.uptime_secs);
             ui.set_uptime(uptime_str.into());
         }
         if diff.ac_connected {
@@ -429,12 +541,13 @@ pub enum DebounceTarget {
 }
 
 /// Trailing-edge debouncer for UI slider inputs to prevent flooding IPC Unix Domain Sockets.
+/// Reuses a single background worker task per debouncer instead of spawning per event.
 #[derive(Clone)]
 pub struct TrailingDebouncer {
-    outbound_tx: mpsc::Sender<Command>,
     target: DebounceTarget,
-    counter: Arc<AtomicU64>,
     debounce_duration: Duration,
+    pending: Arc<Mutex<Option<(tokio::time::Instant, Command)>>>,
+    notify: Arc<Notify>,
 }
 
 impl TrailingDebouncer {
@@ -443,11 +556,61 @@ impl TrailingDebouncer {
         target: DebounceTarget,
         debounce_duration: Duration,
     ) -> Self {
+        let pending: Arc<Mutex<Option<(tokio::time::Instant, Command)>>> =
+            Arc::new(Mutex::new(None));
+        let notify = Arc::new(Notify::new());
+
+        let pending_clone = Arc::clone(&pending);
+        let notify_clone = Arc::clone(&notify);
+
+        tokio::spawn(async move {
+            loop {
+                let next_deadline = {
+                    let guard = pending_clone.lock().unwrap_or_else(|e| e.into_inner());
+                    guard.as_ref().map(|(d, _)| *d)
+                };
+
+                match next_deadline {
+                    None => {
+                        tokio::select! {
+                            _ = notify_clone.notified() => {}
+                            _ = outbound_tx.closed() => break,
+                        }
+                    }
+                    Some(deadline) => {
+                        tokio::select! {
+                            _ = tokio::time::sleep_until(deadline) => {
+                                let cmd_to_send = {
+                                    let mut guard = pending_clone.lock().unwrap_or_else(|e| e.into_inner());
+                                    if let Some((d, _)) = guard.as_ref() {
+                                        if tokio::time::Instant::now() >= *d {
+                                            guard.take().map(|(_, c)| c)
+                                        } else {
+                                            None
+                                        }
+                                    } else {
+                                        None
+                                    }
+                                };
+                                if let Some(cmd) = cmd_to_send {
+                                    if outbound_tx.send(cmd).await.is_err() {
+                                        break;
+                                    }
+                                }
+                            }
+                            _ = notify_clone.notified() => {}
+                            _ = outbound_tx.closed() => break,
+                        }
+                    }
+                }
+            }
+        });
+
         Self {
-            outbound_tx,
             target,
-            counter: Arc::new(AtomicU64::new(0)),
             debounce_duration,
+            pending,
+            notify,
         }
     }
 
@@ -457,16 +620,11 @@ impl TrailingDebouncer {
 
     /// Submits a command for debounced trailing-edge transmission.
     pub fn dispatch(&self, cmd: Command) {
-        let version = self.counter.fetch_add(1, Ordering::Relaxed) + 1;
-        let counter_clone = Arc::clone(&self.counter);
-        let tx = self.outbound_tx.clone();
-        let duration = self.debounce_duration;
-
-        tokio::spawn(async move {
-            tokio::time::sleep(duration).await;
-            if counter_clone.load(Ordering::Relaxed) == version {
-                let _ = tx.send(cmd).await;
-            }
-        });
+        let deadline = tokio::time::Instant::now() + self.debounce_duration;
+        {
+            let mut guard = self.pending.lock().unwrap_or_else(|e| e.into_inner());
+            *guard = Some((deadline, cmd));
+        }
+        self.notify.notify_one();
     }
 }

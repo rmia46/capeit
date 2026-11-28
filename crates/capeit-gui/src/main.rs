@@ -18,7 +18,7 @@ use capeit_gui::bridge::{
 };
 use capeit_gui::conversion::build_power_profile;
 use capeit_gui::fan_curve::FanCurveManager;
-use capeit_gui::sys_info::{check_service_conflicts, fetch_inxi_data};
+use capeit_gui::sys_info::{check_service_conflicts, fetch_inxi_data, format_service_conflicts};
 use capeit_gui::{AppWindow, FanPointUI, PowerProfileUI};
 
 #[tokio::main]
@@ -154,17 +154,37 @@ async fn main() -> Result<()> {
                                     incoming = client.next() => {
                                         match incoming {
                                             Some(Ok(DaemonMessage::TelemetryBroadcast(snapshot))) => {
-                                                let diff = telemetry_cache.diff(&snapshot);
+                                                let (diff, avg_freq, fan_cpu, fan_gpu, uptime_opt) =
+                                                    telemetry_cache.diff_with_derived(&snapshot);
                                                 if diff.has_changes() {
-                                                    telemetry_cache.update(&snapshot);
+                                                    telemetry_cache.update_with_derived(
+                                                        snapshot.clone(),
+                                                        avg_freq,
+                                                        fan_cpu,
+                                                        fan_gpu,
+                                                        uptime_opt.clone(),
+                                                    );
+                                                    let uptime_str = uptime_opt.unwrap_or_else(|| {
+                                                        telemetry_cache.cached_uptime_str().to_string()
+                                                    });
                                                     let h = net_ui_handle.clone();
                                                     let fan_mgr_clone = fan_mgr_stream.clone();
                                                     let _ = slint::invoke_from_event_loop(move || {
                                                         if let Some(ui) = h.upgrade() {
-                                                            TelemetryCache::apply_diff_to_ui(&ui, &snapshot, &diff);
-                                                            if let Ok(mgr) = fan_mgr_clone.lock() {
-                                                                let sensor_temp = ui.get_active_sensor_temp();
-                                                                ui.set_live_target_fan_speed(mgr.interpolate_speed(sensor_temp) as i32);
+                                                            TelemetryCache::apply_diff_to_ui_with_derived(
+                                                                &ui,
+                                                                &snapshot,
+                                                                &diff,
+                                                                avg_freq,
+                                                                fan_cpu,
+                                                                fan_gpu,
+                                                                &uptime_str,
+                                                            );
+                                                            if diff.cpu_temp || diff.gpu_temp {
+                                                                if let Ok(mgr) = fan_mgr_clone.lock() {
+                                                                    let sensor_temp = ui.get_active_sensor_temp();
+                                                                    ui.set_live_target_fan_speed(mgr.interpolate_speed(sensor_temp) as i32);
+                                                                }
                                                             }
                                                         }
                                                     });
@@ -250,8 +270,8 @@ async fn main() -> Result<()> {
     // 2. Hardware Diagnostics & Specifications Background Task
     let diag_ui_handle = ui.as_weak();
     tokio::spawn(async move {
-        let conflicts = check_service_conflicts();
-        let inxi = fetch_inxi_data().await;
+        let (conflicts, inxi) = tokio::join!(check_service_conflicts(), fetch_inxi_data());
+        let conflict_status = format_service_conflicts(&conflicts);
 
         let _ = slint::invoke_from_event_loop(move || {
             if let Some(ui) = diag_ui_handle.upgrade() {
@@ -263,7 +283,7 @@ async fn main() -> Result<()> {
                 ui.set_sys_ram(inxi.ram.into());
                 ui.set_sys_model(inxi.model.into());
                 ui.set_sys_raw_info(inxi.raw.into());
-                ui.set_conflict_status(conflicts.into());
+                ui.set_conflict_status(conflict_status.into());
             }
         });
     });
@@ -725,56 +745,45 @@ fn setup_callbacks(
     let ui_weak = ui.as_weak();
     ui.on_copy_diagnostics(move |report| {
         let text = report.to_string();
-        let mut copied = false;
+        let ui_weak_clone = ui_weak.clone();
+        tokio::spawn(async move {
+            let copied = copy_to_clipboard("wl-copy", &[], text.as_bytes()).await
+                || copy_to_clipboard("xclip", &["-selection", "clipboard"], text.as_bytes()).await;
 
-        // Try wl-copy (Wayland)
-        if let Ok(mut child) = std::process::Command::new("wl-copy")
-            .stdin(std::process::Stdio::piped())
-            .spawn()
-        {
-            if let Some(mut stdin) = child.stdin.take() {
-                use std::io::Write;
-                let _ = stdin.write_all(text.as_bytes());
-            }
-            if let Ok(status) = child.wait() {
-                if status.success() {
-                    copied = true;
-                }
-            }
-        }
-
-        // Fallback to xclip (X11) if wl-copy wasn't successful
-        if !copied {
-            if let Ok(mut child) = std::process::Command::new("xclip")
-                .args(["-selection", "clipboard"])
-                .stdin(std::process::Stdio::piped())
-                .spawn()
-            {
-                if let Some(mut stdin) = child.stdin.take() {
-                    use std::io::Write;
-                    let _ = stdin.write_all(text.as_bytes());
-                }
-                if let Ok(status) = child.wait() {
-                    if status.success() {
-                        copied = true;
+            let _ = slint::invoke_from_event_loop(move || {
+                if let Some(ui) = ui_weak_clone.upgrade() {
+                    if copied {
+                        show_toast(&ui, "Diagnostic report copied to system clipboard!", false);
+                    } else {
+                        show_toast(
+                            &ui,
+                            "Report printed to terminal (no clipboard utility found)",
+                            false,
+                        );
+                        println!("=== CAPEIT DIAGNOSTICS REPORT ===\n{text}");
                     }
                 }
-            }
-        }
-
-        if let Some(ui) = ui_weak.upgrade() {
-            if copied {
-                show_toast(&ui, "Diagnostic report copied to system clipboard!", false);
-            } else {
-                show_toast(
-                    &ui,
-                    "Report printed to terminal (no clipboard utility found)",
-                    false,
-                );
-                println!("=== CAPEIT DIAGNOSTICS REPORT ===\n{text}");
-            }
-        }
+            });
+        });
     });
+}
+
+async fn copy_to_clipboard(cmd: &str, args: &[&str], text: &[u8]) -> bool {
+    let Ok(mut child) = tokio::process::Command::new(cmd)
+        .args(args)
+        .stdin(std::process::Stdio::piped())
+        .spawn()
+    else {
+        return false;
+    };
+
+    if let Some(mut stdin) = child.stdin.take() {
+        use tokio::io::AsyncWriteExt;
+        let _ = stdin.write_all(text).await;
+        let _ = stdin.shutdown().await;
+    }
+
+    matches!(child.wait().await, Ok(status) if status.success())
 }
 
 fn populate_profiles(ui: &AppWindow, profile_set: &ProfileSet) {
@@ -872,10 +881,6 @@ fn sync_fan_curve_to_ui(ui: &AppWindow, mgr: &FanCurveManager) {
         ui.set_selected_temp_text(format!("{:.0}", pt.temp_c).into());
         ui.set_selected_speed_text(format!("{}", pt.speed_pct).into());
     }
-
-    let (line_path, area_path) = mgr.svg_paths();
-    ui.set_curve_line_path(line_path.into());
-    ui.set_curve_area_path(area_path.into());
 
     match mgr.validate() {
         Ok(()) => {

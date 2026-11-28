@@ -131,9 +131,6 @@ export component AppWindow inherits Window {
     in-out property <string> new_point_temp_text: "70";
     in-out property <string> new_point_speed_text: "70";
 
-    in-out property <string> curve_line_path: "M 0 75.00 L 5.00 75.00 L 20.00 60.00 L 35.00 40.00 L 50.00 20.00 L 62.00 0.00 L 70 0.00";
-    in-out property <string> curve_area_path: "M 0 75.00 L 5.00 75.00 L 20.00 60.00 L 35.00 40.00 L 50.00 20.00 L 62.00 0.00 L 70 0.00 L 70 100 L 0 100 Z";
-
     in-out property <string> active_fan_curve_preset: "balanced";
     in-out property <string> curve_validation_msg: "";
     in-out property <bool> curve_is_valid: true;
@@ -646,8 +643,6 @@ export component AppWindow inherits Window {
                                         border_radius: Theme.radius;
                                         border_width: 1px;
                                         border_color: (platform_profile == oem_mode && active_profile != "manual") ? Theme.accent_red : Theme.border_color;
-                                        animate background { duration: 150ms; }
-                                        animate border_color { duration: 150ms; }
 
                                         oem_touch := TouchArea {
                                             clicked => {
