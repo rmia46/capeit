@@ -1,4 +1,6 @@
+use async_trait::async_trait;
 use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tempfile::tempdir;
 use tokio::net::UnixStream;
@@ -9,7 +11,294 @@ use capeit_cli::commands::gpu::{GpuClockArgs, GpuCommand, GpuPowerArgs};
 use capeit_cli::commands::profile::{ProfileCommand, ProfileCreateArgs};
 use capeit_cli::commands::thermal::ThermalCommand;
 use capeit_cli::{execute, Cli, Commands};
+use capeit_core::error::HardwareResult;
+use capeit_core::provider::{
+    AccessMode, BatteryProvider, Capability, CapabilityKind, CpuProvider, GpuProvider,
+    HardwareProvider, ProviderDescriptor, ThermalProvider,
+};
+use capeit_core::registry::ProviderRegistry;
+use capeit_core::telemetry::{
+    BatteryTelemetry, FanDevice, FanMode, GpuTelemetry, PlatformProfileInfo, SensorReading,
+};
 use capeitd::{DaemonServer, ServerConfig};
+
+#[derive(Debug)]
+struct MockCpu {
+    max_freq: Mutex<Option<u32>>,
+    governor: Mutex<Option<String>>,
+    epp: Mutex<String>,
+    turbo: Mutex<bool>,
+    rapl: Mutex<Option<(u32, u32)>>,
+    ecores: Mutex<bool>,
+}
+
+impl MockCpu {
+    fn new() -> Self {
+        Self {
+            max_freq: Mutex::new(Some(3200)),
+            governor: Mutex::new(Some("powersave".to_string())),
+            epp: Mutex::new("balance_performance".to_string()),
+            turbo: Mutex::new(true),
+            rapl: Mutex::new(Some((35, 45))),
+            ecores: Mutex::new(true),
+        }
+    }
+}
+
+#[async_trait]
+impl HardwareProvider for MockCpu {
+    fn descriptor(&self) -> ProviderDescriptor {
+        ProviderDescriptor::new(
+            "mock-cpu",
+            "Mock CPU",
+            vec![
+                Capability::new(
+                    CapabilityKind::CpuMaxFrequency,
+                    AccessMode::ReadWrite,
+                    "CPU max frequency",
+                ),
+                Capability::new(
+                    CapabilityKind::CpuEnergyPerformancePreference,
+                    AccessMode::ReadWrite,
+                    "CPU EPP",
+                ),
+                Capability::new(
+                    CapabilityKind::CpuPackagePowerPl1,
+                    AccessMode::ReadWrite,
+                    "CPU RAPL power limits",
+                ),
+            ],
+        )
+    }
+    async fn probe(&self) -> HardwareResult<bool> {
+        Ok(true)
+    }
+}
+
+#[async_trait]
+impl CpuProvider for MockCpu {
+    async fn get_frequencies(&self) -> HardwareResult<Vec<u32>> {
+        Ok(vec![self.max_freq.lock().unwrap().unwrap_or(3200)])
+    }
+    async fn set_max_frequency(&self, mhz: u32) -> HardwareResult<()> {
+        *self.max_freq.lock().unwrap() = Some(mhz);
+        Ok(())
+    }
+    async fn get_max_frequency(&self) -> HardwareResult<Option<u32>> {
+        Ok(*self.max_freq.lock().unwrap())
+    }
+    async fn set_governor(&self, governor: &str) -> HardwareResult<()> {
+        *self.governor.lock().unwrap() = Some(governor.to_string());
+        Ok(())
+    }
+    async fn get_governor(&self) -> HardwareResult<Option<String>> {
+        Ok(self.governor.lock().unwrap().clone())
+    }
+    async fn get_energy_performance_preference(&self) -> HardwareResult<String> {
+        Ok(self.epp.lock().unwrap().clone())
+    }
+    async fn set_energy_performance_preference(&self, epp: &str) -> HardwareResult<()> {
+        *self.epp.lock().unwrap() = epp.to_string();
+        Ok(())
+    }
+    async fn set_turbo_enabled(&self, enabled: bool) -> HardwareResult<()> {
+        *self.turbo.lock().unwrap() = enabled;
+        Ok(())
+    }
+    async fn get_turbo_enabled(&self) -> HardwareResult<Option<bool>> {
+        Ok(Some(*self.turbo.lock().unwrap()))
+    }
+    async fn set_power_limits_watts(&self, pl1: u32, pl2: u32) -> HardwareResult<()> {
+        *self.rapl.lock().unwrap() = Some((pl1, pl2));
+        Ok(())
+    }
+    async fn get_power_limits_watts(&self) -> HardwareResult<Option<(u32, u32)>> {
+        Ok(*self.rapl.lock().unwrap())
+    }
+    async fn get_package_power_watts(&self) -> HardwareResult<f32> {
+        Ok(25.0)
+    }
+    async fn set_e_cores_online(&self, enabled: bool) -> HardwareResult<()> {
+        *self.ecores.lock().unwrap() = enabled;
+        Ok(())
+    }
+    async fn get_e_cores_online(&self) -> HardwareResult<Option<bool>> {
+        Ok(Some(*self.ecores.lock().unwrap()))
+    }
+}
+
+#[derive(Debug)]
+struct MockGpu;
+
+#[async_trait]
+impl HardwareProvider for MockGpu {
+    fn descriptor(&self) -> ProviderDescriptor {
+        ProviderDescriptor::new(
+            "mock-gpu",
+            "Mock GPU",
+            vec![
+                Capability::new(
+                    CapabilityKind::GpuCoreClockLock,
+                    AccessMode::ReadWrite,
+                    "GPU core clock lock",
+                ),
+                Capability::new(
+                    CapabilityKind::GpuPowerLimit,
+                    AccessMode::ReadWrite,
+                    "GPU power limit",
+                ),
+            ],
+        )
+    }
+    async fn probe(&self) -> HardwareResult<bool> {
+        Ok(true)
+    }
+}
+
+#[async_trait]
+impl GpuProvider for MockGpu {
+    fn is_suspended(&self) -> bool {
+        false
+    }
+    async fn get_telemetry(&self) -> HardwareResult<GpuTelemetry> {
+        Ok(GpuTelemetry::default())
+    }
+    async fn lock_core_clocks(&self, _min_mhz: u32, _max_mhz: u32) -> HardwareResult<()> {
+        Ok(())
+    }
+    async fn reset_clocks(&self) -> HardwareResult<()> {
+        Ok(())
+    }
+    async fn set_power_limit_watts(&self, _watts: u32) -> HardwareResult<()> {
+        Ok(())
+    }
+}
+
+#[derive(Debug)]
+struct MockThermal {
+    profile: Mutex<String>,
+}
+
+impl MockThermal {
+    fn new() -> Self {
+        Self {
+            profile: Mutex::new("balanced".to_string()),
+        }
+    }
+}
+
+#[async_trait]
+impl HardwareProvider for MockThermal {
+    fn descriptor(&self) -> ProviderDescriptor {
+        ProviderDescriptor::new(
+            "mock-thermal",
+            "Mock Thermal",
+            vec![
+                Capability::new(
+                    CapabilityKind::PlatformProfile,
+                    AccessMode::ReadWrite,
+                    "ACPI platform profile",
+                ),
+                Capability::new(
+                    CapabilityKind::FanSpeedControl,
+                    AccessMode::ReadWrite,
+                    "Fan speed control",
+                ),
+            ],
+        )
+    }
+    async fn probe(&self) -> HardwareResult<bool> {
+        Ok(true)
+    }
+}
+
+#[async_trait]
+impl ThermalProvider for MockThermal {
+    async fn get_sensor_readings(&self) -> HardwareResult<Vec<SensorReading>> {
+        Ok(vec![])
+    }
+    async fn get_platform_profile(&self) -> HardwareResult<PlatformProfileInfo> {
+        Ok(PlatformProfileInfo {
+            current: self.profile.lock().unwrap().clone(),
+            available: vec![
+                "low-power".into(),
+                "quiet".into(),
+                "balanced".into(),
+                "balanced-performance".into(),
+                "performance".into(),
+            ],
+            supported: true,
+        })
+    }
+    async fn set_platform_profile(&self, profile: &str) -> HardwareResult<()> {
+        *self.profile.lock().unwrap() = profile.to_string();
+        Ok(())
+    }
+    async fn get_fan_devices(&self) -> HardwareResult<Vec<FanDevice>> {
+        Ok(vec![
+            FanDevice {
+                index: 1,
+                label: "CPU Fan".to_string(),
+                current_rpm: 2200,
+                is_controllable: true,
+                pwm_path: None,
+                pwm_enable_path: None,
+                current_speed_pct: None,
+                mode: FanMode::Auto,
+            },
+            FanDevice {
+                index: 2,
+                label: "GPU Fan".to_string(),
+                current_rpm: 2000,
+                is_controllable: true,
+                pwm_path: None,
+                pwm_enable_path: None,
+                current_speed_pct: None,
+                mode: FanMode::Auto,
+            },
+        ])
+    }
+    async fn set_fan_speed(&self, _fan_index: usize, _speed_pct: u8) -> HardwareResult<()> {
+        Ok(())
+    }
+    async fn set_fan_auto(&self, _fan_index: usize) -> HardwareResult<()> {
+        Ok(())
+    }
+}
+
+#[derive(Debug)]
+struct MockBattery;
+
+#[async_trait]
+impl HardwareProvider for MockBattery {
+    fn descriptor(&self) -> ProviderDescriptor {
+        ProviderDescriptor::new(
+            "mock-battery",
+            "Mock Battery",
+            vec![Capability::new(
+                CapabilityKind::BatteryChargeThreshold,
+                AccessMode::ReadWrite,
+                "Battery charge threshold",
+            )],
+        )
+    }
+    async fn probe(&self) -> HardwareResult<bool> {
+        Ok(true)
+    }
+}
+
+#[async_trait]
+impl BatteryProvider for MockBattery {
+    async fn is_ac_connected(&self) -> HardwareResult<bool> {
+        Ok(true)
+    }
+    async fn get_battery_telemetry(&self) -> HardwareResult<BatteryTelemetry> {
+        Ok(BatteryTelemetry::default())
+    }
+    async fn set_charge_threshold(&self, _stop_pct: u8) -> HardwareResult<()> {
+        Ok(())
+    }
+}
 
 async fn spawn_test_server(
     authorized_group: Option<String>,
@@ -21,9 +310,19 @@ async fn spawn_test_server(
 ) {
     let dir = tempdir().expect("Failed to create temporary directory");
     let socket_path = dir.path().join("test_capeit.sock");
+    let profiles_path = dir.path().join("profiles.toml");
 
-    let mut config =
-        ServerConfig::new(&socket_path).with_telemetry_interval(Duration::from_millis(50));
+    let registry = Arc::new(ProviderRegistry {
+        cpu: Some(Arc::new(MockCpu::new())),
+        gpu: Some(Arc::new(MockGpu)),
+        thermal: Some(Arc::new(MockThermal::new())),
+        battery: Some(Arc::new(MockBattery)),
+    });
+
+    let mut config = ServerConfig::new(&socket_path)
+        .with_profiles_path(&profiles_path)
+        .with_registry(registry)
+        .with_telemetry_interval(Duration::from_millis(50));
 
     if let Some(group) = authorized_group {
         config = config.with_authorized_group(group);
