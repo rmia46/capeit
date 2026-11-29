@@ -136,6 +136,8 @@ impl PowerSupplyMonitor {
         info!("Starting PowerSupplyMonitor Netlink uevent listener");
 
         let netlink_fd = match Self::open_netlink_socket() {
+            // `fd` is an `OwnedFd`; allow deprecated `AsyncFd::new` for compatibility with tokio 1.52.x
+            #[allow(deprecated)]
             Ok(fd) => match AsyncFd::new(fd) {
                 Ok(async_fd) => {
                     info!("Successfully bound Netlink KOBJECT_UEVENT socket for power monitoring");
