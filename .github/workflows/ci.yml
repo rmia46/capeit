@@ -14,12 +14,16 @@ on:
       - "docs/**"
       - "LICENSE*"
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 env:
   CARGO_TERM_COLOR: always
 
 jobs:
   build-and-lint:
-    name: Check, Clippy & Build (Linux x86_64)
+    name: Clippy & Build (Linux x86_64)
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -41,9 +45,9 @@ jobs:
 
       - name: Cache Cargo registry and build artifacts
         uses: Swatinem/rust-cache@v2
-
-      - name: Cargo check
-        run: cargo check --workspace
+        with:
+          shared-key: "linux-x86_64"
+          cache-on-failure: true
 
       - name: Cargo clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
